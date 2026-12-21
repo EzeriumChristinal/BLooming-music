@@ -7,10 +7,16 @@ import androidx.lifecycle.viewModelScope
 import com.mardous.booming.data.model.Genre
 import com.mardous.booming.data.model.Song
 import com.mardous.booming.data.repository.Repository
+import com.mardous.booming.rust.RustLibrary
+import com.mardous.booming.util.Preferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-class GenreDetailViewModel(private val repository: Repository, private val genre: Genre) : ViewModel() {
+class GenreDetailViewModel(
+    private val repository: Repository,
+    private val genre: Genre,
+    private val rustLibrary: RustLibrary
+) : ViewModel() {
 
     private val _genreSongs = MutableLiveData<List<Song>>()
 
@@ -21,7 +27,11 @@ class GenreDetailViewModel(private val repository: Repository, private val genre
     }
 
     fun loadGenreSongs() = viewModelScope.launch(Dispatchers.IO) {
-        val songs = repository.songsByGenre(genre.id)
+        val songs = if (Preferences.isRustLibraryEnabled && rustLibrary.ensureOpen()) {
+            rustLibrary.rustSongsByGenre(genre.name).ifEmpty { repository.songsByGenre(genre.id) }
+        } else {
+            repository.songsByGenre(genre.id)
+        }
         _genreSongs.postValue(songs)
     }
 }

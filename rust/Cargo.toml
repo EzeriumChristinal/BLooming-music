@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = ["crates/bm-core", "crates/bm-jni"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[workspace.dependencies]
+symphonia = { version = "0.5", features = ["all"] }
+lofty = "0.22"
+rusqlite = { version = "0.31", features = ["bundled"] }
+walkdir = "2"
+thiserror = "2"
+anyhow = "1"
+regex = "1"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true

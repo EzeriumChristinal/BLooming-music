@@ -32,9 +32,17 @@ import com.mardous.booming.extensions.media.asNumberOfSongs
 import com.mardous.booming.extensions.media.songCountStr
 import com.mardous.booming.playback.buildBrowsableMediaItem
 import com.mardous.booming.playback.buildPlayableMediaItem
+import com.mardous.booming.rust.RustLibrary
 import com.mardous.booming.util.Preferences
 
-class LibraryProvider(private val repository: Repository) {
+class LibraryProvider(
+    private val repository: Repository,
+    private val rustLibrary: RustLibrary? = null
+) {
+
+    /** Rust index active: flag on and database open. Call from IO threads. */
+    private val rustEnabled: Boolean
+        get() = rustLibrary != null && Preferences.isRustLibraryEnabled && rustLibrary.ensureOpen()
 
     suspend fun resolveMediaItems(mediaItems: List<MediaItem>): List<MediaItem> {
         try {
@@ -103,21 +111,34 @@ class LibraryProvider(private val repository: Repository) {
                 MediaIDs.ALBUMS -> {
                     val albumId = path.getOrNull(1)?.toLongOrNull() ?: return null
                     val songId = path.getOrNull(2)?.toLongOrNull() ?: return null
-                    val album = repository.albumById(albumId)
+                    val album = if (rustEnabled) {
+                        rustLibrary!!.rustAlbumById(albumId) ?: repository.albumById(albumId)
+                    } else {
+                        repository.albumById(albumId)
+                    }
                     getMediaItemsWithStartPosition(album.songs, songId)
                 }
 
                 MediaIDs.ARTISTS -> {
                     val songId = path.getOrNull(2)?.toLongOrNull() ?: return null
                     val artistId = path.getOrNull(1)?.toLongOrNull() ?: return null
-                    val artist = repository.artistById(artistId)
+                    val artist = if (rustEnabled) {
+                        rustLibrary!!.rustArtistById(artistId) ?: repository.artistById(artistId)
+                    } else {
+                        repository.artistById(artistId)
+                    }
                     getMediaItemsWithStartPosition(artist.sortedSongs, songId)
                 }
 
                 MediaIDs.ALBUM_ARTISTS -> {
                     val songId = path.getOrNull(2)?.toLongOrNull() ?: return null
                     val albumArtistName = path.getOrNull(1) ?: return null
-                    val albumArtist = repository.albumArtistByName(albumArtistName)
+                    val albumArtist = if (rustEnabled) {
+                        rustLibrary!!.rustArtistByName(albumArtistName)
+                            ?: repository.albumArtistByName(albumArtistName)
+                    } else {
+                        repository.albumArtistByName(albumArtistName)
+                    }
                     getMediaItemsWithStartPosition(albumArtist.sortedSongs, songId)
                 }
 
@@ -131,7 +152,13 @@ class LibraryProvider(private val repository: Repository) {
                 MediaIDs.GENRES -> {
                     val songId = path.getOrNull(2)?.toLongOrNull() ?: return null
                     val genreId = path.getOrNull(1)?.toLongOrNull() ?: return null
-                    val songsByGenre = repository.songsByGenre(genreId)
+                    val songsByGenre = if (rustEnabled) {
+                        rustLibrary!!.rustGenreById(genreId)
+                            ?.let { rustLibrary.rustSongsByGenre(it.name) }
+                            .orEmpty()
+                    } else {
+                        repository.songsByGenre(genreId)
+                    }
                     getMediaItemsWithStartPosition(songsByGenre, songId)
                 }
 
@@ -178,7 +205,8 @@ class LibraryProvider(private val repository: Repository) {
             }
 
             MediaIDs.ALBUMS -> {
-                repository.allAlbums().map { album ->
+                val albums = if (rustEnabled) rustLibrary!!.rustAlbums() else repository.allAlbums()
+                albums.map { album ->
                     buildBrowsableMediaItem(
                         type = MediaMetadata.MEDIA_TYPE_ALBUM,
                         id = MediaIDs.getPathId(parentId, album.id),
@@ -190,7 +218,12 @@ class LibraryProvider(private val repository: Repository) {
             }
 
             MediaIDs.ALBUM_ARTISTS -> {
-                repository.allAlbumArtists().map { albumArtist ->
+                val albumArtists = if (rustEnabled) {
+                    rustLibrary!!.rustArtists(onlyAlbumArtists = true)
+                } else {
+                    repository.allAlbumArtists()
+                }
+                albumArtists.map { albumArtist ->
                     buildBrowsableMediaItem(
                         type = MediaMetadata.MEDIA_TYPE_ARTIST,
                         id = MediaIDs.getPathId(parentId, albumArtist.name),
@@ -202,7 +235,8 @@ class LibraryProvider(private val repository: Repository) {
             }
 
             MediaIDs.ARTISTS -> {
-                repository.allArtists().map { artist ->
+                val artists = if (rustEnabled) rustLibrary!!.rustArtists() else repository.allArtists()
+                artists.map { artist ->
                     buildBrowsableMediaItem(
                         type = MediaMetadata.MEDIA_TYPE_ARTIST,
                         id = MediaIDs.getPathId(parentId, artist.id),
@@ -232,7 +266,8 @@ class LibraryProvider(private val repository: Repository) {
             }
 
             MediaIDs.GENRES -> {
-                repository.allGenres().map { genre ->
+                val genres = if (rustEnabled) rustLibrary!!.rustGenres() else repository.allGenres()
+                genres.map { genre ->
                     buildBrowsableMediaItem(
                         type = MediaMetadata.MEDIA_TYPE_GENRE,
                         id = MediaIDs.getPathId(parentId, genre.id),
@@ -422,15 +457,45 @@ class LibraryProvider(private val repository: Repository) {
             val childIdLong = childId.toLongOrNull()
             if (childIdLong == null) {
                 if (parentId == MediaIDs.ALBUM_ARTISTS) {
-                    repository.albumArtistByName(childId).sortedSongs
+                    if (rustEnabled) {
+                        rustLibrary!!.rustArtistByName(childId)?.sortedSongs.orEmpty()
+                    } else {
+                        repository.albumArtistByName(childId).sortedSongs
+                    }
                 } else {
                     emptyList()
                 }
             } else when (parentId) {
-                MediaIDs.ALBUMS -> repository.albumById(childIdLong).songs
-                MediaIDs.ARTISTS -> repository.artistById(childIdLong).sortedSongs
+                MediaIDs.ALBUMS -> {
+                    if (rustEnabled) {
+                        rustLibrary!!.rustAlbumById(childIdLong)?.songs
+                            ?: repository.albumById(childIdLong).songs
+                    } else {
+                        repository.albumById(childIdLong).songs
+                    }
+                }
+
+                MediaIDs.ARTISTS -> {
+                    if (rustEnabled) {
+                        rustLibrary!!.rustArtistById(childIdLong)?.sortedSongs
+                            ?: repository.artistById(childIdLong).sortedSongs
+                    } else {
+                        repository.artistById(childIdLong).sortedSongs
+                    }
+                }
+
                 MediaIDs.PLAYLISTS -> repository.playlistWithSongs(childIdLong).songs.toSongs()
-                MediaIDs.GENRES -> repository.songsByGenre(childIdLong)
+
+                MediaIDs.GENRES -> {
+                    if (rustEnabled) {
+                        rustLibrary!!.rustGenreById(childIdLong)
+                            ?.let { rustLibrary.rustSongsByGenre(it.name) }
+                            .orEmpty()
+                    } else {
+                        repository.songsByGenre(childIdLong)
+                    }
+                }
+
                 else -> emptyList()
             }
         }

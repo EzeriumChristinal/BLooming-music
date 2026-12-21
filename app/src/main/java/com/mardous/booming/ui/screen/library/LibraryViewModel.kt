@@ -57,6 +57,7 @@ import com.mardous.booming.data.model.network.LoginParams
 import com.mardous.booming.data.model.network.ScrobblingService
 import com.mardous.booming.data.repository.Repository
 import com.mardous.booming.extensions.files.getCanonicalPathSafe
+import com.mardous.booming.rust.RustLibrary
 import com.mardous.booming.extensions.media.indexOfSong
 import com.mardous.booming.ui.dialogs.playlists.AddToPlaylistUiState
 import com.mardous.booming.util.Preferences
@@ -73,7 +74,8 @@ import kotlin.coroutines.resume
 class LibraryViewModel(
     private val repository: Repository,
     private val inclExclDao: InclExclDao,
-    private val customPlaylistImageManager: CustomPlaylistImageManager
+    private val customPlaylistImageManager: CustomPlaylistImageManager,
+    private val rustLibrary: RustLibrary
 ) : ViewModel() {
 
     init {
@@ -161,15 +163,28 @@ class LibraryViewModel(
     }
 
     private suspend fun fetchAlbums() {
-        albums.postValue(repository.allAlbums())
+        val rustOn = Preferences.isRustLibraryEnabled && rustLibrary.ensureOpen()
+        val rustResult = if (rustOn) rustLibrary.rustAlbums() else emptyList()
+        val result = if (rustOn) {
+            rustResult.ifEmpty { repository.allAlbums() }
+        } else {
+            repository.allAlbums()
+        }
+        albums.postValue(result)
     }
 
     private suspend fun fetchArtists() {
-        if (Preferences.onlyAlbumArtists) {
-            artists.postValue(repository.allAlbumArtists())
+        val result = if (Preferences.isRustLibraryEnabled && rustLibrary.ensureOpen()) {
+            rustLibrary.rustArtists(onlyAlbumArtists = Preferences.onlyAlbumArtists).ifEmpty {
+                if (Preferences.onlyAlbumArtists) repository.allAlbumArtists()
+                else repository.allArtists()
+            }
+        } else if (Preferences.onlyAlbumArtists) {
+            repository.allAlbumArtists()
         } else {
-            artists.postValue(repository.allArtists())
+            repository.allArtists()
         }
+        artists.postValue(result)
     }
 
     private suspend fun fetchPlaylists() {
@@ -177,7 +192,12 @@ class LibraryViewModel(
     }
 
     private suspend fun fetchGenres() {
-        genres.postValue(repository.allGenres())
+        val result = if (Preferences.isRustLibraryEnabled && rustLibrary.ensureOpen()) {
+            rustLibrary.rustGenres().ifEmpty { repository.allGenres() }
+        } else {
+            repository.allGenres()
+        }
+        genres.postValue(result)
     }
 
     private suspend fun fetchYears() {

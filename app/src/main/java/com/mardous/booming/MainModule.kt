@@ -57,6 +57,7 @@ import com.mardous.booming.data.repository.RealSmartRepository
 import com.mardous.booming.data.repository.RealSongRepository
 import com.mardous.booming.data.repository.RealSpecialRepository
 import com.mardous.booming.data.repository.Repository
+import com.mardous.booming.data.repository.RustSongRepository
 import com.mardous.booming.data.repository.SearchRepository
 import com.mardous.booming.data.repository.SmartRepository
 import com.mardous.booming.data.repository.SongRepository
@@ -66,6 +67,7 @@ import com.mardous.booming.playback.SleepTimer
 import com.mardous.booming.playback.equalizer.EqualizerManager
 import com.mardous.booming.playback.processor.BalanceAudioProcessor
 import com.mardous.booming.playback.processor.ReplayGainAudioProcessor
+import com.mardous.booming.rust.RustLibrary
 import com.mardous.booming.ui.screen.backup.BackupViewModel
 import com.mardous.booming.ui.screen.equalizer.EqualizerViewModel
 import com.mardous.booming.ui.screen.info.InfoViewModel
@@ -219,8 +221,12 @@ private val dataModule = module {
         )
     } bind Repository::class
 
+    single { RustLibrary(context = get()) }
+
+    single { RealSongRepository(context = get(), inclExclDao = get()) }
+
     single {
-        RealSongRepository(context = get(), inclExclDao = get())
+        RustSongRepository(delegate = get<RealSongRepository>(), rust = get())
     } bind SongRepository::class
 
     single {
@@ -250,7 +256,8 @@ private val dataModule = module {
             artistRepository = get(),
             playlistRepository = get(),
             genreRepository = get(),
-            specialRepository = get()
+            specialRepository = get(),
+            rustLibrary = get()
         )
     } bind SearchRepository::class
 
@@ -296,7 +303,12 @@ private val dataModule = module {
 
 private val viewModule = module {
     viewModel {
-        LibraryViewModel(repository = get(), inclExclDao = get(), customPlaylistImageManager = get())
+        LibraryViewModel(
+            repository = get(),
+            inclExclDao = get(),
+            customPlaylistImageManager = get(),
+            rustLibrary = get()
+        )
     }
 
     viewModel {
@@ -326,7 +338,8 @@ private val viewModule = module {
         AlbumDetailViewModel(
             application = androidApplication(),
             repository = get(),
-            albumId = albumId
+            albumId = albumId,
+            rustLibrary = get()
         )
     }
 
@@ -335,7 +348,8 @@ private val viewModule = module {
             application = androidApplication(),
             repository = get(),
             artistId = artistId,
-            artistName = artistName
+            artistName = artistName,
+            rustLibrary = get()
         )
     }
 
@@ -344,7 +358,7 @@ private val viewModule = module {
     }
 
     viewModel { (genre: Genre) ->
-        GenreDetailViewModel(repository = get(), genre = genre)
+        GenreDetailViewModel(repository = get(), genre = genre, rustLibrary = get())
     }
 
     viewModel { (year: Int) ->

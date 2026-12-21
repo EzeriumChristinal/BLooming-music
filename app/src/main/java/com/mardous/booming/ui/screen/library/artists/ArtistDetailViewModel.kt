@@ -11,6 +11,8 @@ import com.mardous.booming.data.model.Artist
 import com.mardous.booming.data.model.network.NetworkFeature
 import com.mardous.booming.data.remote.lastfm.model.LastFmArtist
 import com.mardous.booming.data.repository.Repository
+import com.mardous.booming.rust.RustLibrary
+import com.mardous.booming.util.Preferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -18,7 +20,8 @@ class ArtistDetailViewModel(
     application: Application,
     private val repository: Repository,
     private val artistId: Long,
-    private val artistName: String?
+    private val artistName: String?,
+    private val rustLibrary: RustLibrary
 ) : AndroidViewModel(application) {
 
     private val _artistDetail = MutableLiveData<Artist>()
@@ -28,6 +31,15 @@ class ArtistDetailViewModel(
     fun getArtistDetail(): LiveData<Artist> = _artistDetail
 
     fun loadArtistDetail() = viewModelScope.launch(Dispatchers.IO) {
+        if (Preferences.isRustLibraryEnabled && rustLibrary.ensureOpen()) {
+            val rustArtist = if (!artistName.isNullOrEmpty()) {
+                rustLibrary.rustArtistByName(artistName)
+            } else {
+                null
+            }
+            _artistDetail.postValue(rustArtist ?: Artist.empty)
+            return@launch
+        }
         if (!artistName.isNullOrEmpty()) {
             _artistDetail.postValue(repository.albumArtistByName(artistName))
         } else if (artistId != -1L) {

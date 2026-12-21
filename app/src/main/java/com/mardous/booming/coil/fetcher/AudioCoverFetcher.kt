@@ -37,13 +37,17 @@ class AudioCoverFetcher(
 
     override suspend fun fetch(): FetchResult? {
         val stream = try {
-            if (cover.isIgnoreMediaStore) {
+            if (cover.isIgnoreMediaStore || cover.uri.scheme == "file") {
+                // File-backed song (e.g. Rust index): no MediaStore row exists,
+                // read folder art or extract the embedded tag via the Rust engine.
                 AudioCoverUtils.fallback(storageAccessManager, cover.path, cover.isUseFolderArt)
+                    ?: rustCover(cover.path)
                     ?: contentResolver.openFileDescriptor(cover.uri, "r")?.use { fd ->
                         TagLib.getFrontCover(fd.dup().detachFd())?.data?.inputStream()
                     }
             } else {
                 contentResolver.openInputStream(cover.albumId.asAlbumCoverUri())
+                    ?: rustCover(cover.path)
             }
         } catch (e: IOException) {
             Log.e("AudioCoverFetcher", "Unable to decode cover image for ${cover.path}", e)
@@ -78,6 +82,13 @@ class AudioCoverFetcher(
             dataSource = DataSource.DISK
         )
     }
+
+    /** Extract + cache the embedded cover via the Rust engine; null on failure. */
+    private suspend fun rustCover(path: String) = runCatching {
+        val coverPath = com.mardous.booming.rust.RustLib.coverFor(path, options.context)
+            ?: return@runCatching null
+        java.io.File(coverPath).inputStream()
+    }.getOrNull()
 
     class Factory(
         private val preferences: SharedPreferences,

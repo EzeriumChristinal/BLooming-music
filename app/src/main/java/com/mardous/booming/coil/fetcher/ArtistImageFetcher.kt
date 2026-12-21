@@ -80,6 +80,26 @@ class ArtistImageFetcher(
             }
         }
 
+        if (image.coverUri.scheme == "file") {
+            // File-backed album (Rust index): extract the embedded cover tag
+            // from the audio file; there is no MediaStore album art row.
+            val path = image.coverUri.path ?: return null
+            val coverPath = runCatching {
+                com.mardous.booming.rust.RustLib.coverFor(path, options.context)
+            }.getOrNull() ?: return null
+            val stream = runCatching { java.io.File(coverPath).inputStream() }.getOrNull()
+                ?: return null
+            return SourceFetchResult(
+                source = ImageSource(
+                    source = stream.source().buffer(),
+                    fileSystem = options.fileSystem,
+                    metadata = null
+                ),
+                mimeType = null,
+                dataSource = DataSource.DISK
+            )
+        }
+
         check(image.id > 0 || image.id == Artist.VARIOUS_ARTISTS_ID) { "invalid artist ID (${image.id})" }
         val stream = checkNotNull(contentResolver.openInputStream(image.coverUri)) {
             "couldn't open stream from ${image.coverUri}"

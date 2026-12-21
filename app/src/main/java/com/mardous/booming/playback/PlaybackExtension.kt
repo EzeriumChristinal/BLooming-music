@@ -19,6 +19,8 @@ import com.mardous.booming.coil.CoverProvider.Companion.getImageUri
 import com.mardous.booming.core.model.queue.QueueSnapshot
 import com.mardous.booming.data.model.Song
 import com.mardous.booming.extensions.media.songInfo
+import com.mardous.booming.rust.createShuffleOrder
+import com.mardous.booming.util.Preferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
@@ -101,10 +103,11 @@ internal fun ExoPlayer.applyShuffleOrder(order: ShuffleOrder) {
 internal fun ExoPlayer.applyRandomShuffleOrder() {
     val itemCount = mediaItemCount
     applyShuffleOrder(
-        ImprovedShuffleOrder(
+        createShuffleOrder(
             firstIndex = currentMediaItemIndex.coerceIn(0, maxOf(itemCount - 1, 0)),
             length = itemCount,
-            randomSeed = Random.nextLong()
+            seed = Random.nextLong(),
+            useRust = Preferences.isRustLibraryEnabled
         )
     )
 }

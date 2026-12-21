@@ -1,0 +1,14 @@
+/home/sriekermint/Documents/extson/BoomingMusic/rust/target/release/deps/thiserror-dabb9b0c5492b042.d: /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/lib.rs /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/aserror.rs /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/display.rs /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/var.rs /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/private.rs /home/sriekermint/Documents/extson/BoomingMusic/rust/target/release/build/thiserror-48b3e735077df597/out/private.rs
+
+/home/sriekermint/Documents/extson/BoomingMusic/rust/target/release/deps/libthiserror-dabb9b0c5492b042.rlib: /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/lib.rs /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/aserror.rs /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/display.rs /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/var.rs /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/private.rs /home/sriekermint/Documents/extson/BoomingMusic/rust/target/release/build/thiserror-48b3e735077df597/out/private.rs
+
+/home/sriekermint/Documents/extson/BoomingMusic/rust/target/release/deps/libthiserror-dabb9b0c5492b042.rmeta: /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/lib.rs /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/aserror.rs /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/display.rs /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/var.rs /home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/private.rs /home/sriekermint/Documents/extson/BoomingMusic/rust/target/release/build/thiserror-48b3e735077df597/out/private.rs
+
+/home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/lib.rs:
+/home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/aserror.rs:
+/home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/display.rs:
+/home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/var.rs:
+/home/sriekermint/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/thiserror-2.0.21/src/private.rs:
+/home/sriekermint/Documents/extson/BoomingMusic/rust/target/release/build/thiserror-48b3e735077df597/out/private.rs:
+
+# env-dep:OUT_DIR=/home/sriekermint/Documents/extson/BoomingMusic/rust/target/release/build/thiserror-48b3e735077df597/out

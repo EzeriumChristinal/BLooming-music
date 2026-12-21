@@ -28,6 +28,7 @@ import com.mardous.booming.extensions.hasQ
 import com.mardous.booming.playback.buildPlayableMediaItem
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
+import java.io.File
 import java.util.Date
 import java.util.Objects
 
@@ -53,7 +54,11 @@ open class Song(
 ) : Parcelable, FileSystemItem {
 
     open val uri: Uri
-        get() = if (hasQ()) {
+        get() = if (resolvedFromFile) {
+            // File-backed songs (e.g. indexed by the Rust engine) have no
+            // MediaStore row; a content URI built from their id would not resolve.
+            Uri.fromFile(File(data))
+        } else if (hasQ()) {
             volumeName.let { volume ->
                 if (volume != null && volume != MediaStore.VOLUME_EXTERNAL) {
                     ContentUris.withAppendedId(MediaStore.Audio.Media.getContentUri(volume), id)

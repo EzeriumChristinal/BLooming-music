@@ -16,14 +16,16 @@ import kotlin.random.Random
 class ImprovedShuffleOrder private constructor(
     private val shuffled: IntArray,
     private val random: Random
-) : ShuffleOrder {
+) : AppShuffleOrder {
 
     private val indexInShuffled = IntArray(shuffled.size)
 
     private val _playerIndex = AtomicInt(C.INDEX_UNSET)
-    var playerIndex: Int
+    override var playerIndex: Int
         get() = _playerIndex.load()
         set(value) { _playerIndex.exchange(value) }
+
+    override fun toSerializedOrder(): SerializedOrder = SerializedOrder.serializedFromOrder(this)
 
     private constructor(shuffled: IntArray, seed: Long) :
             this(shuffled.copyOf(), Random(seed))

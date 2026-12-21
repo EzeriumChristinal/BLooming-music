@@ -254,7 +254,7 @@ class PersistentStorage(
                 val positionInTrack = player.currentPosition
                 val mediaItems = player.mediaItems
                 val shuffleOrder = when (val shuffleOrder = player.exoPlayer.shuffleOrder) {
-                    is ImprovedShuffleOrder -> SerializedOrder.serializedFromOrder(shuffleOrder)
+                    is AppShuffleOrder -> shuffleOrder.toSerializedOrder()
                     else -> null
                 }
 

@@ -9,13 +9,16 @@ import androidx.lifecycle.viewModelScope
 import com.mardous.booming.data.model.Album
 import com.mardous.booming.data.model.network.NetworkFeature
 import com.mardous.booming.data.repository.Repository
+import com.mardous.booming.rust.RustLibrary
+import com.mardous.booming.util.Preferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class AlbumDetailViewModel(
     application: Application,
     private val repository: Repository,
-    private val albumId: Long
+    private val albumId: Long,
+    private val rustLibrary: RustLibrary
 ) : AndroidViewModel(application) {
 
     private val _albumDetail = MutableLiveData<Album>()
@@ -25,7 +28,13 @@ class AlbumDetailViewModel(
     fun getAlbum() = getAlbumDetail().value ?: Album.empty
 
     fun loadAlbumDetail() = viewModelScope.launch(Dispatchers.IO) {
-        _albumDetail.postValue(repository.albumById(albumId))
+        _albumDetail.postValue(
+            if (Preferences.isRustLibraryEnabled && rustLibrary.ensureOpen()) {
+                rustLibrary.rustAlbumById(albumId) ?: repository.albumById(albumId)
+            } else {
+                repository.albumById(albumId)
+            }
+        )
     }
 
     fun getSimilarAlbums(album: Album): LiveData<List<Album>> = liveData(Dispatchers.IO) {

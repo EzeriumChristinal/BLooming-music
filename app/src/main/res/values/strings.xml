@@ -226,6 +226,7 @@
     <string name="show_album_artists">Only album artists</string>
     <string name="songs_label">Songs</string>
     <string name="albums_label">Albums</string>
+    <string name="singles_label">Singles</string>
     <string name="artists_label">Artists</string>
     <string name="album_artists_label">Album artists</string>
     <string name="genres_label">Genres</string>
@@ -725,6 +726,8 @@
     <string name="hold_tab_to_search_summary">Long-press any navigation bar tab to open the search screen.</string>
     <string name="larger_header_image_title">Larger header image</string>
     <string name="larger_header_image_summary">Show a bigger cover image in album, artist, and playlist details.</string>
+    <string name="ui_scale_title">UI scale</string>
+    <string name="ui_scale_summary">Scale the interface up or down independently of the system display size.</string>
     <string name="widget_dynamic_colors_title">Dynamic colors</string>
     <string name="widget_dynamic_colors_summary">Adapt widget colors to the current track artwork.</string>
     <string name="widget_settings_title">Widget settings</string>

@@ -102,6 +102,7 @@ class ArtistDetailFragment : AbsMainActivityFragment(R.layout.fragment_artist_de
     private lateinit var albumHeaderAdapter: SectionHeaderAdapter
     private lateinit var albumGridAdapter: SimpleAlbumAdapter
     private lateinit var albumHorizontalAdapter: HorizontalListAdapter
+    private lateinit var singlesAdapter: HorizontalListAdapter
     private lateinit var songHeaderAdapter: SectionHeaderAdapter
     private lateinit var songAdapter: SimpleSongAdapter
     private lateinit var similarArtistAdapter: HorizontalListAdapter
@@ -213,6 +214,15 @@ class ArtistDetailFragment : AbsMainActivityFragment(R.layout.fragment_artist_de
             createSortOrderMenu(it, AlbumSortMode.ArtistAlbums)
         }
 
+        // Singles (1-track albums), separate horizontal row
+        val singlesAlbumAdapter = SimpleAlbumAdapter(
+            requireActivity(),
+            emptyList(),
+            R.layout.item_image,
+            callback = this
+        )
+        singlesAdapter = HorizontalListAdapter(getString(R.string.singles_label), singlesAlbumAdapter)
+
         // Songs
         songHeaderAdapter = SectionHeaderAdapter(getString(R.string.songs_label)) {
             createSortOrderMenu(it, SongSortMode.ArtistSongs)
@@ -259,6 +269,7 @@ class ArtistDetailFragment : AbsMainActivityFragment(R.layout.fragment_artist_de
             adapters.add(albumGridAdapter)
         }
 
+        adapters.add(singlesAdapter)
         adapters.add(songHeaderAdapter)
         adapters.add(songAdapter)
         adapters.add(similarArtistAdapter)
@@ -303,6 +314,10 @@ class ArtistDetailFragment : AbsMainActivityFragment(R.layout.fragment_artist_de
 
         albumHorizontalAdapter.updateTitle(albumText)
         (albumHorizontalAdapter.innerAdapter as SimpleAlbumAdapter).dataSet = artist.sortedAlbums
+
+        val singles = with(AlbumSortMode.ArtistAlbums) { artist.albums.filter { it.isSingle }.sorted() }
+        (singlesAdapter.innerAdapter as SimpleAlbumAdapter).dataSet = singles
+        singlesAdapter.setVisible(singles.isNotEmpty())
 
         updateAlbumsVisibility()
 

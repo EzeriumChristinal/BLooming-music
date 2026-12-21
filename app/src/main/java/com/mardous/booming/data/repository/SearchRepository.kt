@@ -21,8 +21,12 @@ import android.content.Context
 import com.mardous.booming.R
 import com.mardous.booming.data.SearchFilter
 import com.mardous.booming.data.mapper.toSongs
+import com.mardous.booming.data.model.Album
+import com.mardous.booming.data.model.Artist
+import com.mardous.booming.data.model.Genre
 import com.mardous.booming.data.model.Song
 import com.mardous.booming.data.model.search.SearchQuery
+import com.mardous.booming.rust.RustLibrary
 import com.mardous.booming.util.Preferences
 
 interface SearchRepository {
@@ -39,8 +43,13 @@ class RealSearchRepository(
     private val artistRepository: RealArtistRepository,
     private val playlistRepository: RealPlaylistRepository,
     private val genreRepository: GenreRepository,
-    private val specialRepository: SpecialRepository
+    private val specialRepository: SpecialRepository,
+    private val rustLibrary: RustLibrary? = null
 ) : SearchRepository {
+
+    /** Rust index active: flag on and database open. Call from IO threads. */
+    private val rustEnabled: Boolean
+        get() = rustLibrary != null && Preferences.isRustLibraryEnabled && rustLibrary.ensureOpen()
 
     override suspend fun searchAll(context: Context, query: SearchQuery, filter: SearchFilter?): List<Any> {
         val results = ArrayList<Any>()
@@ -80,7 +89,14 @@ class RealSearchRepository(
     }
 
     override suspend fun searchGenreSongs(genreId: Long, query: String): List<Song> =
-        genreRepository.songs(genreId, query)
+        if (rustEnabled) {
+            rustLibrary!!.rustGenreById(genreId)
+                ?.let { rustLibrary.rustSongsByGenre(it.name) }
+                .orEmpty()
+                .filter { it.title.contains(query, ignoreCase = true) }
+        } else {
+            genreRepository.songs(genreId, query)
+        }
 
     override suspend fun searchPlaylistSongs(playlistId: Long, query: String): List<Song> =
         playlistRepository.searchPlaylistSongs(playlistId, query).toSongs()
@@ -91,14 +107,36 @@ class RealSearchRepository(
     override suspend fun searchFolderSongs(folderPath: String, query: String): List<Song> =
         specialRepository.songsByFolder(folderPath, query)
 
-    private fun getSongs(query: String) = songRepository.songs(query)
-    private fun getAlbums(query: String) = albumRepository.albums(query)
-    private fun getArtists(query: String, isOnlyAlbumArtists: Boolean) =
-        if (isOnlyAlbumArtists)
-            artistRepository.albumArtists(query)
-        else artistRepository.artists(query)
+    private suspend fun getSongs(query: String): List<Song> =
+        if (rustEnabled) {
+            rustLibrary!!.searchSongs(query).ifEmpty { songRepository.songs(query) }
+        } else {
+            songRepository.songs(query)
+        }
 
-    private suspend fun getGenres(query: String) = genreRepository.genres(query)
+    private suspend fun getAlbums(query: String): List<Album> =
+        if (rustEnabled) {
+            rustLibrary!!.rustAlbums().filter { it.name.contains(query, ignoreCase = true) }
+        } else {
+            albumRepository.albums(query)
+        }
+
+    private suspend fun getArtists(query: String, isOnlyAlbumArtists: Boolean): List<Artist> =
+        if (rustEnabled) {
+            rustLibrary!!.rustArtists(onlyAlbumArtists = isOnlyAlbumArtists)
+                .filter { it.name.contains(query, ignoreCase = true) }
+        } else if (isOnlyAlbumArtists) {
+            artistRepository.albumArtists(query)
+        } else {
+            artistRepository.artists(query)
+        }
+
+    private suspend fun getGenres(query: String): List<Genre> =
+        if (rustEnabled) {
+            rustLibrary!!.rustGenres().filter { it.name.contains(query, ignoreCase = true) }
+        } else {
+            genreRepository.genres(query)
+        }
     private suspend fun getPlaylists(query: String) = playlistRepository.searchPlaylists(query)
 
     private fun MutableList<Any>.addTitled(results: List<Any>, header: String) {

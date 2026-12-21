@@ -51,7 +51,12 @@ data class Album(
         get() = songCount == 1
 
     val albumCover: Uri
-        get() = id.asAlbumCoverUri()
+        get() = safeGetFirstSong().let { song ->
+            // File-backed songs (Rust index) have no MediaStore album art row;
+            // consumers must extract the cover from the file itself.
+            if (song.resolvedFromFile) Uri.fromFile(java.io.File(song.data))
+            else id.asAlbumCoverUri()
+        }
 
     fun safeGetFirstSong(): Song {
         return songs.getOrNull(firstSongIndex) ?: Song.emptySong

@@ -100,6 +100,16 @@
             app:widgetLayout="@layout/preference_switch"
             app:key="larger_header_image"/>
 
+        <ListPreference
+            app:iconSpaceReserved="true"
+            app:title="@string/ui_scale_title"
+            app:summary="@string/ui_scale_summary"
+            app:entries="@array/pref_ui_scale_entries"
+            app:entryValues="@array/pref_ui_scale_values"
+            app:defaultValue="1.0"
+            app:layout="@layout/list_item_view"
+            app:key="ui_scale"/>
+
     </PreferenceCategory>
 
 </androidx.preference.PreferenceScreen>

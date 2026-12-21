@@ -37,6 +37,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -90,6 +91,9 @@ import com.mardous.booming.util.MP3_INDEX_SEEKING
 import com.mardous.booming.util.PAUSE_ON_ZERO_VOLUME
 import com.mardous.booming.util.PLAY_ON_STARTUP_MODE
 import com.mardous.booming.util.PlayOnStartupMode
+import com.mardous.booming.playback.rust.RustMediaSourceFactory
+import com.mardous.booming.rust.RustLibrary
+import com.mardous.booming.rust.createShuffleOrder
 import com.mardous.booming.util.Preferences
 import com.mardous.booming.util.Preferences.requireString
 import com.mardous.booming.util.QUEUE_NEXT_MODE
@@ -138,7 +142,8 @@ class PlaybackService :
     private val isInTimelineUpdate = AtomicBoolean(false)
     private var generateQueueJob: Job? = null
 
-    private val libraryProvider = LibraryProvider(repository)
+    private val rustLibrary: RustLibrary by inject()
+    private val libraryProvider = LibraryProvider(repository, rustLibrary)
     private val songPlayCountHelper = SongPlayCountHelper()
     private val mediaStoreObserver = MediaStoreObserver(uiHandler) {
         WidgetDataSource.invalidate()
@@ -263,6 +268,13 @@ class PlaybackService :
         player = AdvancedForwardingPlayer(
             ExoPlayer.Builder(this)
                 .setWakeMode(C.WAKE_MODE_LOCAL)
+                // Music is read from local storage; keep the decode-ahead buffer
+                // small instead of the 50 s media3 default to save memory/CPU.
+                .setLoadControl(
+                    DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(3_000, 15_000, 2_000, 3_000)
+                        .build()
+                )
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -277,14 +289,20 @@ class PlaybackService :
                         .setEnableDecoderFallback(true)
                 )
                 .setMediaSourceFactory(
-                    DefaultMediaSourceFactory(
-                        this, DefaultExtractorsFactory()
-                            .setConstantBitrateSeekingEnabled(true)
-                            .also {
-                                if (preferences.getBoolean(MP3_INDEX_SEEKING, false)) {
-                                    it.setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
+                    RustMediaSourceFactory(
+                        context = this,
+                        delegate = DefaultMediaSourceFactory(
+                            this, DefaultExtractorsFactory()
+                                .setConstantBitrateSeekingEnabled(true)
+                                .also {
+                                    if (preferences.getBoolean(MP3_INDEX_SEEKING, false)) {
+                                        it.setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
+                                    }
                                 }
-                            }
+                        ),
+                        isEnabled = {
+                            Preferences.isRustAudioPlayerEnabled && Preferences.isRustLibraryEnabled
+                        }
                     )
                 )
                 .setSkipSilenceEnabled(equalizerManager.soundSettings.value.skipSilence)
@@ -296,7 +314,9 @@ class PlaybackService :
                 .build()
         )
 
-        player.exoPlayer.applyShuffleOrder(ImprovedShuffleOrder(0, 0, Random.nextLong()))
+        player.exoPlayer.applyShuffleOrder(
+            createShuffleOrder(0, 0, Random.nextLong(), Preferences.isRustLibraryEnabled)
+        )
         player.setSequentialTimelineEnabled(sequentialTimeline)
         player.addListener(this)
 
@@ -559,11 +579,11 @@ class PlaybackService :
         startPositionMs: Long
     ): ListenableFuture<MediaItemsWithStartPosition> {
         player.exoPlayer.let { exoPlayer ->
-            if (exoPlayer.shuffleOrder !is ImprovedShuffleOrder && !hasSetUnshuffledOrder) {
+            if (exoPlayer.shuffleOrder !is AppShuffleOrder && !hasSetUnshuffledOrder) {
                 exoPlayer.applyRandomShuffleOrder()
             }
 
-            (exoPlayer.shuffleOrder as? ImprovedShuffleOrder)
+            (exoPlayer.shuffleOrder as? AppShuffleOrder)
                 ?.playerIndex = startIndex
 
             hasSetUnshuffledOrder = false

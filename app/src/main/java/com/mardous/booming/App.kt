@@ -56,15 +56,18 @@ import com.mardous.booming.coil.store.PlaylistMapper
 import com.mardous.booming.coil.store.SongMapper
 import com.mardous.booming.coil.store.YearMapper
 import com.mardous.booming.data.local.ReplayGainTagExtractor
+import com.mardous.booming.rust.RustLibrary
 import com.mardous.booming.ui.screen.error.ErrorActivity
 import com.mardous.booming.ui.screen.settings.SettingsScreen
 import com.mardous.booming.util.AUTO_LANGUAGE
 import com.mardous.booming.util.EXPERIMENTAL_UPDATES
 import com.mardous.booming.util.LANGUAGE_NAME
 import com.mardous.booming.util.Preferences.getDayNightMode
+import com.mardous.booming.util.UI_SCALE
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
+import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 
 // Migration map of language Tags
@@ -111,6 +114,23 @@ class App : Application(), SingletonImageLoader.Factory {
             .apply()
 
         AppCompatDelegate.setDefaultNightMode(getDayNightMode())
+        applyUiScale(prefs)
+
+        // Rust engine: scan the device library in the background when enabled.
+        get<RustLibrary>().scanIfNeeded()
+    }
+
+    /** Apply the user-selected UI scale to the app's display metrics. */
+    private fun applyUiScale(prefs: SharedPreferences) {
+        val scale = prefs.getString(UI_SCALE, "1.0")?.toFloatOrNull() ?: 1f
+        if (scale <= 0f || scale == 1f || scale > 3f) return
+        val metrics = resources.displayMetrics
+        val scaled = (metrics.densityDpi * scale).roundToInt()
+        if (scaled != metrics.densityDpi) {
+            metrics.densityDpi = scaled
+            @Suppress("DEPRECATION")
+            resources.updateConfiguration(resources.configuration, metrics)
+        }
     }
 
     private fun migrateLanguageTag(prefs: SharedPreferences) {
