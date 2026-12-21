@@ -566,7 +566,15 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_decodeNext(
         let chunk = with_decoder(handle, |d| d.next_chunk().ok().flatten());
         let samples = match chunk {
             Some(s) if !s.is_empty() => s,
-            _ => return std::ptr::null_mut(),
+            Some(_) | None => {
+                // Empty chunk or end of stream: release the decoder handle so
+                // it doesn't leak in the DECODERS map when the Kotlin side
+                // doesn't call decodeClose.
+                if let Ok(mut guard) = DECODERS.lock() {
+                    guard.remove(&handle);
+                }
+                return std::ptr::null_mut();
+            }
         };
         let array = match env.new_float_array(samples.len() as i32) {
             Ok(a) => a,
@@ -590,7 +598,14 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_decodeNextPcm(
         let chunk = with_decoder(handle, |d| d.next_chunk_s16().ok().flatten());
         let samples = match chunk {
             Some(s) if !s.is_empty() => s,
-            _ => return std::ptr::null_mut(),
+            Some(_) | None => {
+                // End of stream: release the decoder handle so it doesn't leak
+                // in the DECODERS map when the Kotlin side doesn't call decodeClose.
+                if let Ok(mut guard) = DECODERS.lock() {
+                    guard.remove(&handle);
+                }
+                return std::ptr::null_mut();
+            }
         };
         let mut bytes = Vec::with_capacity(samples.len() * 2);
         for sample in samples {
@@ -619,7 +634,15 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_decodeNextPcmWithGain(
         let chunk = with_decoder(handle, |d| d.next_chunk().ok().flatten());
         let mut samples = match chunk {
             Some(s) if !s.is_empty() => s,
-            _ => return std::ptr::null_mut(),
+            Some(_) | None => {
+                // End of stream or empty chunk: release the decoder handle so
+                // it doesn't leak in the DECODERS map when the Kotlin side
+                // doesn't call decodeClose.
+                if let Ok(mut guard) = DECODERS.lock() {
+                    guard.remove(&handle);
+                }
+                return std::ptr::null_mut();
+            }
         };
         let delta = if gain_db != 0.0 {
             10f64.powf(gain_db as f64 / 20.0) as f32
