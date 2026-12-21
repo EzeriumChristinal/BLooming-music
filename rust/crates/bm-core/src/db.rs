@@ -109,10 +109,35 @@ impl Database {
     // Writes
     // ------------------------------------------------------------------
 
-    /// Insert or update a song and its artist/genre relations.
-    /// Returns the song id.
+    /// Insert or update a single song and its artist/genre relations.
+    /// Returns the song id. Each call is its own transaction — prefer
+    /// [`upsert_songs`] when indexing many tracks at once.
     pub fn upsert_song(&self, song: &Song) -> rusqlite::Result<i64> {
+        let mut ids = self.upsert_songs(std::slice::from_ref(song))?;
+        Ok(ids.remove(0))
+    }
+
+    /// Insert or update many songs and their artist/genre relations in a
+    /// **single** transaction.
+    ///
+    /// Batching amortizes the WAL fsync and is the main win for library
+    /// scanning: instead of one transaction (and fsync) per song, thousands of
+    /// songs are committed together. Returns the song ids in the same order.
+    pub fn upsert_songs(&self, songs: &[Song]) -> rusqlite::Result<Vec<i64>> {
         let tx = self.conn.unchecked_transaction()?;
+        let mut ids = Vec::with_capacity(songs.len());
+        for song in songs {
+            let id = Self::upsert_one_in_tx(&tx, song)?;
+            ids.push(id);
+        }
+        tx.commit()?;
+        Ok(ids)
+    }
+
+    /// Core upsert logic that runs inside an already-open transaction.
+    /// Resolves the song id by path (not last_insert_rowid) so ON CONFLICT
+    /// updates attach relations to the correct row.
+    fn upsert_one_in_tx(tx: &Connection, song: &Song) -> rusqlite::Result<i64> {
         tx.execute(
             "INSERT INTO songs (path, title, track_number, disc_number, year, size,
                                 duration_ms, date_added, date_modified, album, album_artist,
@@ -150,12 +175,12 @@ impl Database {
             |r| r.get(0),
         )?;
 
-        let album_id = Self::upsert_album(&tx, song)?;
+        let album_id = Self::upsert_album(tx, song)?;
         tx.execute("UPDATE songs SET album_id = ?1 WHERE id = ?2", params![album_id, id])?;
 
         tx.execute("DELETE FROM song_artists WHERE song_id = ?1", params![id])?;
         for (pos, artist) in song.artists.iter().enumerate() {
-            let artist_id = Self::upsert_named(&tx, "artists", artist)?;
+            let artist_id = Self::upsert_named(tx, "artists", artist)?;
             tx.execute(
                 "INSERT OR IGNORE INTO song_artists (song_id, artist_id, position) VALUES (?1,?2,?3)",
                 params![id, artist_id, pos as i64],
@@ -164,15 +189,30 @@ impl Database {
 
         tx.execute("DELETE FROM song_genres WHERE song_id = ?1", params![id])?;
         for (pos, genre) in song.genres.iter().enumerate() {
-            let genre_id = Self::upsert_named(&tx, "genres", genre)?;
+            let genre_id = Self::upsert_named(tx, "genres", genre)?;
             tx.execute(
                 "INSERT OR IGNORE INTO song_genres (song_id, genre_id, position) VALUES (?1,?2,?3)",
                 params![id, genre_id, pos as i64],
             )?;
         }
 
-        tx.commit()?;
         Ok(id)
+    }
+
+    /// Remove a single song. Cascades are handled by foreign keys; call
+    /// [`prune_orphans`] afterward to clean up dangling artist/genre rows.
+    pub fn remove_song(&self, id: i64) -> rusqlite::Result<()> {
+        self.remove_songs(&[id])
+    }
+
+    /// Remove many songs in a single transaction.
+    pub fn remove_songs(&self, ids: &[i64]) -> rusqlite::Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        for id in ids {
+            tx.execute("DELETE FROM songs WHERE id = ?1", params![id])?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     fn upsert_album(tx: &Connection, song: &Song) -> rusqlite::Result<i64> {
@@ -181,36 +221,31 @@ impl Database {
             .clone()
             .or_else(|| song.artists.first().cloned())
             .unwrap_or_else(|| "Unknown".to_string());
-        tx.execute(
-            "INSERT INTO albums (name, artist, year) VALUES (?1,?2,?3)
-             ON CONFLICT(name COLLATE NOCASE, artist COLLATE NOCASE) DO UPDATE SET year=excluded.year",
-            params![song.album, artist, song.year],
-        )?;
         tx.query_row(
-            "SELECT id FROM albums WHERE name = ?1 COLLATE NOCASE AND artist = ?2 COLLATE NOCASE",
-            params![song.album, artist],
+            "INSERT INTO albums (name, artist, year) VALUES (?1,?2,?3)
+             ON CONFLICT(name COLLATE NOCASE, artist COLLATE NOCASE) DO UPDATE SET year=excluded.year
+             RETURNING id",
+            params![song.album, artist, song.year],
             |r| r.get(0),
         )
     }
 
     fn upsert_named(tx: &Connection, table: &str, name: &str) -> rusqlite::Result<i64> {
         // Table name is always a compile-time constant at call sites.
-        tx.execute(
-            &format!("INSERT INTO {table} (name) VALUES (?1) ON CONFLICT(name) DO NOTHING"),
-            params![name],
-        )?;
         tx.query_row(
-            &format!("SELECT id FROM {table} WHERE name = ?1 COLLATE NOCASE"),
+            &format!(
+                "INSERT INTO {table} (name) VALUES (?1) ON CONFLICT(name) DO NOTHING RETURNING id"
+            ),
             params![name],
             |r| r.get(0),
-        )
-    }
-
-    /// Remove songs whose rows are no longer on disk / no longer scanned.
-    pub fn remove_song(&self, id: i64) -> rusqlite::Result<()> {
-        self.conn
-            .execute("DELETE FROM songs WHERE id = ?1", params![id])?;
-        Ok(())
+        ).or_else(|_| {
+            // The row already existed: fetch its id.
+            tx.query_row(
+                &format!("SELECT id FROM {table} WHERE name = ?1 COLLATE NOCASE"),
+                params![name],
+                |r| r.get(0),
+            )
+        })
     }
 
     /// All stored (path, size, mtime) triples for incremental scanning.

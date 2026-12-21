@@ -110,8 +110,11 @@ impl SymphoniaDecoder {
         loop {
             let packet = match self.format.next_packet() {
                 Ok(p) => p,
+                // A corrupt/undecodable packet must not abort the whole stream;
+                // skip it and keep decoding, per the documented contract.
                 Err(_e) => {
-                    return Ok(None);
+                    self.skipped_packets += 1;
+                    continue;
                 }
             };
             if packet.track_id() != self.track_id {
@@ -174,6 +177,9 @@ impl SymphoniaDecoder {
             .ok()?;
         // Symphonia requires decoders to be reset after a seek.
         self.decoder.reset();
+        // Drop any buffered samples from before the seek so playback resumes
+        // at the new position instead of serving stale data.
+        self.sample_buf = None;
         let time = self.time_base?.calc_time(result.actual_ts);
         Some(time.seconds as f64 + time.frac)
     }

@@ -8,9 +8,8 @@
 //! Extracted images are written to a cache directory keyed by a hash of
 //! (path, mtime, size) so changed files produce fresh art automatically.
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use lofty::file::TaggedFileExt;
 use lofty::probe::Probe;
@@ -25,15 +24,36 @@ pub const FOLDER_ART_NAMES: &[&str] = &[
 const FOLDER_ART_STEMS: &[&str] = &["cover", "folder", "album", "artwork", "front"];
 
 fn cache_key(path: &Path) -> String {
-    let mut hasher = DefaultHasher::new();
-    path.hash(&mut hasher);
+    // Deterministic FNV-1a 64-bit over (path, size, mtime). DefaultHasher is
+    // seeded randomly per process, which made cache keys differ between runs
+    // and caused 100% cache misses plus orphaned cache files.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let prime: u64 = 0x0000_0100_0000_01b3;
+
+    macro_rules! mix {
+        ($bytes:expr) => {
+            for &b in $bytes {
+                hash ^= b as u64;
+                hash = hash.wrapping_mul(prime);
+            }
+        };
+    }
+
+    if let Some(s) = path.to_str() {
+        mix!(s.as_bytes());
+    } else {
+        mix!(path.as_os_str().as_encoded_bytes());
+    }
     if let Ok(meta) = path.metadata() {
-        meta.len().hash(&mut hasher);
+        mix!(&meta.len().to_le_bytes());
         if let Ok(mtime) = meta.modified() {
-            mtime.hash(&mut hasher);
+            if let Ok(d) = mtime.duration_since(UNIX_EPOCH) {
+                mix!(&d.as_secs().to_le_bytes());
+                mix!(&d.subsec_nanos().to_le_bytes());
+            }
         }
     }
-    format!("{:016x}", hasher.finish())
+    format!("{hash:016x}")
 }
 
 /// Extract the embedded cover of an audio file into `cache_dir`.

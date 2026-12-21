@@ -12,8 +12,6 @@ package com.mardous.booming.rust
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -70,7 +68,7 @@ class RustAudioPlayer {
         val minBuffer = AudioTrack.getMinBufferSize(
             sampleRate,
             channelMask,
-            AudioFormat.ENCODING_PCM_FLOAT,
+            AudioFormat.ENCODING_PCM_16BIT,
         )
         val track = AudioTrack.Builder()
             .setAudioAttributes(
@@ -81,7 +79,7 @@ class RustAudioPlayer {
             )
             .setAudioFormat(
                 AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                     .setSampleRate(sampleRate)
                     .setChannelMask(channelMask)
                     .build()
@@ -134,10 +132,10 @@ class RustAudioPlayer {
         job = scope.launch {
             try {
                 while (isActive && decoderHandle != 0L) {
-                    val samples = RustLib.decodeNext(decoderHandle) ?: break
-                    val gained = RustLib.applyGainToFloatArray(samples, gainDb) ?: samples
-                    val bytes = floatArrayToBytes(gained)
-                    track.write(bytes, 0, bytes.size)
+                    // decodeNextPcmWithGain does decode + ReplayGain + f32→s16
+                    // conversion entirely in Rust; we just write the s16 bytes.
+                    val samples = RustLib.decodeNextPcmWithGain(decoderHandle, gainDb) ?: break
+                    track.write(samples, 0, samples.size)
                 }
                 if (isActive) {
                     track.stop()
@@ -152,12 +150,6 @@ class RustAudioPlayer {
                 }
             }
         }
-    }
-
-    private fun floatArrayToBytes(samples: FloatArray): ByteArray {
-        val buffer = ByteBuffer.allocate(samples.size * 4).order(ByteOrder.nativeOrder())
-        for (sample in samples) buffer.putFloat(sample)
-        return buffer.array()
     }
 
     companion object {

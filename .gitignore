@@ -39,6 +39,9 @@ captures/
 .idea/
 .kotlin/
 
+# Rust build artifacts
+rust/target/
+
 # Agents
 .artifacts/
 

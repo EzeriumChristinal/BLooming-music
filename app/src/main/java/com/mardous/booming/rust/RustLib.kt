@@ -53,6 +53,7 @@ object RustLib {
     external fun decodeDurationMs(handle: Long): Long
     external fun decodeNext(handle: Long): FloatArray?
     external fun decodeNextPcm(handle: Long): ByteArray?
+    external fun decodeNextPcmWithGain(handle: Long, gainDb: Float): ByteArray?
     external fun decodeSeek(handle: Long, seconds: Double): Double
 
     // Shuffle order engine. Handles are owned by Rust; call shuffleClose when

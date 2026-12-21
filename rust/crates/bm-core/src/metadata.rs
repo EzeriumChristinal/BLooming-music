@@ -130,14 +130,17 @@ pub fn read_tags(path: &Path) -> anyhow::Result<RawTags> {
     Ok(out)
 }
 
-/// Parse a ReplayGain dB value like "-6.5 dB" or "-6.5".
+/// Parse a ReplayGain dB value like "-6.5 dB", "-6.5 DB", "-6.5" or "+3.2dB".
 fn parse_gain_db(value: &str) -> Option<f32> {
-    value
-        .trim()
-        .trim_end_matches("dB")
-        .trim()
-        .parse()
-        .ok()
+    let s = value.trim();
+    // Strip a case-insensitive trailing "dB" unit.
+    let s = if s.len() >= 2 && s.get(s.len() - 2..).is_some_and(|tail| tail.eq_ignore_ascii_case("dB")) {
+        &s[..s.len() - 2]
+    } else {
+        s
+    };
+    let s = s.trim();
+    s.parse().ok()
 }
 
 /// Parse a ReplayGain peak value like "0.85".

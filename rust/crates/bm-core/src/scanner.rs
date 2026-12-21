@@ -13,6 +13,9 @@ use walkdir::WalkDir;
 use crate::db::{Database, ScanStats};
 use crate::metadata::{is_audio_file, probe_duration_ms, read_tags, song_from_file};
 
+/// How many songs to accumulate before flushing a batch upsert.
+const BATCH_SIZE: usize = 5_000;
+
 /// A music root to scan, e.g. `/storage/emulated/0/Music`.
 #[derive(Debug, Clone)]
 pub struct ScanRoot {
@@ -29,6 +32,8 @@ impl ScanRoot {
 pub enum ScanEvent {
     /// A file started being processed (path, current, total unknown).
     FileStarted(PathBuf),
+    /// A batch of songs was committed to the index (path count).
+    BatchCommitted(usize),
     /// Whole scan finished.
     Finished,
 }
@@ -40,19 +45,31 @@ fn now_secs() -> i64 {
         .unwrap_or(0)
 }
 
-fn mtime_secs(path: &Path) -> i64 {
-    path.metadata()
-        .and_then(|m| m.modified())
+/// Size and mtime from a single `stat` call.
+#[derive(Clone, Copy, Default)]
+struct FileMeta {
+    size: i64,
+    mtime: i64,
+}
+
+fn stat_file(path: &Path) -> Option<FileMeta> {
+    let meta = path.metadata().ok()?;
+    let size = meta.len() as i64;
+    let mtime = meta
+        .modified()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+        .unwrap_or(0);
+    Some(FileMeta { size, mtime })
 }
 
 /// Scan all roots and update the database index.
 ///
 /// Files whose (size, mtime) match the index are skipped. Rows for files that
 /// no longer exist are removed. Tag read failures are counted, not fatal.
+/// Songs are committed in batches (see [`BATCH_SIZE`]) inside a single
+/// transaction per batch instead of one transaction per song.
 pub fn scan_library(
     db: &Database,
     roots: &[ScanRoot],
@@ -67,6 +84,25 @@ pub fn scan_library(
         .map(|(id, path, size, mtime)| (path.clone(), (*id, *size, *mtime)))
         .collect();
     let mut seen_paths: HashSet<String> = HashSet::with_capacity(index.len());
+    // Pending songs waiting to be committed in a batch.
+    let mut pending: Vec<crate::model::Song> = Vec::with_capacity(BATCH_SIZE);
+
+    fn flush_batch(
+        db: &Database,
+        pending: &mut Vec<crate::model::Song>,
+        on_event: &mut Option<&mut dyn FnMut(ScanEvent)>,
+    ) -> anyhow::Result<()> {
+        if pending.is_empty() {
+            return Ok(());
+        }
+        let n = pending.len();
+        db.upsert_songs(pending)?;
+        pending.clear();
+        if let Some(cb) = on_event.as_mut() {
+            cb(ScanEvent::BatchCommitted(n));
+        }
+        Ok(())
+    }
 
     for root in roots {
         if !root.path.exists() {
@@ -94,13 +130,21 @@ pub fn scan_library(
 
             let path_str = path.to_string_lossy().into_owned();
             seen_paths.insert(path_str.clone());
-            let size = entry.metadata().map(|m| m.len()).unwrap_or(0) as i64;
-            let mtime = mtime_secs(path);
+            // One stat call yields both size and mtime.
+            let meta = match stat_file(path) {
+                Some(m) => m,
+                None => {
+                    stats.files_failed += 1;
+                    continue;
+                }
+            };
 
             let known = index_by_path.get(&path_str).copied();
 
             match known {
-                Some((_, known_size, known_mtime)) if !force && known_size == size && known_mtime == mtime => {
+                Some((_, known_size, known_mtime))
+                    if !force && known_size == meta.size && known_mtime == meta.mtime =>
+                {
                     stats.files_skipped += 1;
                     continue;
                 }
@@ -108,19 +152,34 @@ pub fn scan_library(
                 None => stats.files_new += 1,
             }
 
-            match process_file(db, path, size, mtime) {
-                Ok(()) => {}
+            // Read tags and duration from the same file path; the file is
+            // opened once by lofty and once by symphonia — unavoidable without
+            // sharing a handle, but we only open changed/new files here.
+            match process_file(path, meta.size, meta.mtime) {
+                Ok(song) => {
+                    pending.push(song);
+                    if pending.len() >= BATCH_SIZE {
+                        flush_batch(db, &mut pending, &mut on_event)?;
+                    }
+                }
                 Err(_) => stats.files_failed += 1,
             }
         }
     }
 
+    // Flush any remaining pending songs.
+    flush_batch(db, &mut pending, &mut on_event)?;
+
     // Remove rows for files that vanished since the last scan.
+    let mut removed: Vec<i64> = Vec::new();
     for (id, path, _, _) in &index {
         if !seen_paths.contains(path) && !Path::new(path).exists() {
-            db.remove_song(*id)?;
-            stats.files_removed += 1;
+            removed.push(*id);
         }
+    }
+    if !removed.is_empty() {
+        db.remove_songs(&removed)?;
+        stats.files_removed += removed.len();
     }
     db.prune_orphans()?;
 
@@ -130,13 +189,21 @@ pub fn scan_library(
     Ok(stats)
 }
 
-fn process_file(db: &Database, path: &Path, size: i64, mtime: i64) -> anyhow::Result<()> {
+/// Read tags and duration for a single file and build a `Song`.
+///
+/// The file is opened once by lofty (tags) and once by symphonia (duration).
+fn process_file(path: &Path, size: i64, mtime: i64) -> anyhow::Result<crate::model::Song> {
     let tags = read_tags(path)?;
     // Duration: prefer symphonia's probe; fall back to 0 (tags rarely carry it).
     let duration_ms = probe_duration_ms(path).unwrap_or(0);
-    let song = song_from_file(path, tags, duration_ms, now_secs(), mtime, size as u64);
-    db.upsert_song(&song)?;
-    Ok(())
+    Ok(song_from_file(
+        path,
+        tags,
+        duration_ms,
+        now_secs(),
+        mtime,
+        size as u64,
+    ))
 }
 
 #[cfg(test)]

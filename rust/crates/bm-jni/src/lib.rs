@@ -182,9 +182,10 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_scan(
                 }
             }
         }
-        // Scan with a dedicated connection: holding the shared DB mutex for
-        // the whole scan would block every UI query behind it (ANR). WAL mode
-        // allows the scanner and queries to run concurrently.
+        // Open once: use the same connection for the scan and expose it as the
+        // shared handle so queries issued while scanning hit the live index.
+        // WAL mode lets queries run concurrently with the scan on the same db
+        // file. Only one connection is opened per scan (previously two).
         let path = match DB_PATH.lock() {
             Ok(g) => g.clone(),
             Err(_) => None,
@@ -192,28 +193,29 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_scan(
         let Some(path) = path else {
             return -1;
         };
-        // Make sure the shared handle is open for queries as well.
-        {
-            let needs_open = match DB.lock() {
-                Ok(g) => g.is_none(),
-                Err(_) => true,
-            };
-            if needs_open {
-                if let Ok(db) = Database::open(Path::new(&path)) {
-                    if let Ok(mut g) = DB.lock() {
-                        *g = Some(db);
-                    }
+        let needs_open = match DB.lock() {
+            Ok(g) => g.is_none(),
+            Err(_) => true,
+        };
+        if needs_open {
+            if let Ok(db) = Database::open(Path::new(&path)) {
+                if let Ok(mut g) = DB.lock() {
+                    *g = Some(db);
                 }
             }
         }
-        let scan_db = match Database::open(Path::new(&path)) {
-            Ok(db) => db,
-            Err(_) => return -1,
+        let result = {
+            let guard = match DB.lock() {
+                Ok(g) => g,
+                Err(_) => return -1,
+            };
+            let Some(db) = guard.as_ref() else { return -1; };
+            match scan_library(db, &root_list, force != 0, None) {
+                Ok(stats) => stats.files_seen as jint,
+                Err(_) => -1,
+            }
         };
-        match scan_library(&scan_db, &root_list, force != 0, None) {
-            Ok(stats) => stats.files_seen as jint,
-            Err(_) => -1,
-        }
+        result
     })
 }
 
@@ -562,6 +564,46 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_decodeNextPcm(
         let mut bytes = Vec::with_capacity(samples.len() * 2);
         for sample in samples {
             bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+        let array = match env.byte_array_from_slice(&bytes) {
+            Ok(a) => a,
+            Err(_) => return std::ptr::null_mut(),
+        };
+        array.into_raw() as jbyteArray
+    })
+}
+
+/// Decode the next chunk, apply ReplayGain in f32, and return little-endian
+/// s16 PCM bytes — all inside Rust. This replaces the Kotlin-side per-sample
+/// f32→byte conversion loop and a second JNI crossing, cutting per-chunk
+/// allocation and CPU during playback.
+#[no_mangle]
+pub extern "C" fn Java_com_mardous_booming_rust_RustLib_decodeNextPcmWithGain(
+    env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    gain_db: jfloat,
+) -> jbyteArray {
+    guarded!(std::ptr::null_mut(), {
+        let chunk = with_decoder(handle, |d| d.next_chunk().ok().flatten());
+        let mut samples = match chunk {
+            Some(s) if !s.is_empty() => s,
+            _ => return std::ptr::null_mut(),
+        };
+        let delta = if gain_db != 0.0 {
+            10f64.powf(gain_db as f64 / 20.0) as f32
+        } else {
+            1.0
+        };
+        if delta.is_finite() && delta != 1.0 {
+            for s in samples.iter_mut() {
+                *s *= delta;
+            }
+        }
+        let mut bytes = Vec::with_capacity(samples.len() * 2);
+        for s in samples {
+            let v = s.clamp(-1.0, 1.0) * 32767.0;
+            bytes.extend_from_slice(&(v as i16).to_le_bytes());
         }
         let array = match env.byte_array_from_slice(&bytes) {
             Ok(a) => a,
