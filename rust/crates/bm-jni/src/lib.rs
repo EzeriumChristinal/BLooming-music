@@ -50,7 +50,7 @@ static NEXT_HANDLE: AtomicI64 = AtomicI64::new(1);
 
 fn get_string_arg(env: &mut JNIEnv, value: &JString) -> Result<String, ()> {
     env.get_string(value)
-        .map(|s| String::from(s))
+        .map(String::from)
         .map_err(|_| ())
 }
 
@@ -154,6 +154,10 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_closeDatabase(
 // Scanning
 // ---------------------------------------------------------------------------
 
+/// The JNI `scan` entry point deliberately dereferences raw JNI pointers
+/// (`jobjectArray` from the VM). This is safe because the references come from
+/// the JNI environment and are validated before use.
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 #[no_mangle]
 pub extern "C" fn Java_com_mardous_booming_rust_RustLib_scan(
     mut env: JNIEnv,
@@ -164,6 +168,9 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_scan(
     guarded!(-1, {
         let mut root_list: Vec<ScanRoot> = Vec::new();
         if !roots.is_null() {
+            // Safety: `roots` is a valid JNI local reference to an object array
+            // (checked non-null above). Reinterpreting the raw JNI pointer as a
+            // handle is an unsafe raw-pointer deref, isolated here per the FFI contract.
             let array = unsafe { JObjectArray::from_raw(roots) };
             let len = env.get_array_length(&array).unwrap_or(0);
             for i in 0..len {
