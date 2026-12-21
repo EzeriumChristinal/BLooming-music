@@ -480,15 +480,24 @@ impl Database {
     }
 
     pub fn artists(&self) -> rusqlite::Result<Vec<Artist>> {
+        self.artists_with_min_songs(0)
+    }
+
+    /// Artists that have at least `min_count` indexed songs, with song and
+    /// album counts computed in SQL. Replaces loading every song and grouping
+    /// client-side (O(n) memory) — now O(1) memory regardless of library size.
+    pub fn artists_with_min_songs(&self, min_count: i64) -> rusqlite::Result<Vec<Artist>> {
         let mut stmt = self.conn.prepare(
             "SELECT a.id, a.name, COUNT(DISTINCT sa.song_id),
                     COUNT(DISTINCT s.album_id)
              FROM artists a
              JOIN song_artists sa ON sa.artist_id = a.id
              JOIN songs s ON s.id = sa.song_id
-             GROUP BY a.id ORDER BY a.name COLLATE NOCASE",
+             GROUP BY a.id
+             HAVING COUNT(DISTINCT sa.song_id) >= ?1
+             ORDER BY a.name COLLATE NOCASE",
         )?;
-        let rows = stmt.query_map([], |r| {
+        let rows = stmt.query_map([&min_count], |r| {
             Ok(Artist {
                 id: r.get(0)?,
                 name: r.get(1)?,

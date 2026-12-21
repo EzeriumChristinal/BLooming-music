@@ -153,65 +153,63 @@ class RustLibrary(context: Context) {
      * Indexed artists. Track artists are split per artist name, so a
      * multi-artist song is indexed under every credited artist; with
      * [onlyAlbumArtists] the grouping follows album-artist tags instead.
+     *
+     * Artist pre-filtering (minimum song count) is done in SQL via
+     * [RustLib.allArtistsWithMinSongs], avoiding loading every song into
+     * memory just to list artists.
      */
     suspend fun rustArtists(onlyAlbumArtists: Boolean = false): List<Artist> {
-        val rustSongs = RustLib.allSongs()
-        val artistIds = RustLib.allArtists().associateBy { it.name }
-        val albumArtistNames = mutableSetOf<String>()
-        for (song in rustSongs) {
-            song.albumArtist?.takeIf { it.isNotBlank() }?.let {
-                albumArtistNames.addAll(splitArtists(it))
-            }
-        }
         val minimumSongCount = Preferences.minimumSongCountForArtist
         val filterSingles = Preferences.ignoreSingles
 
-        val artists = if (onlyAlbumArtists) {
-            rustSongs.flatMap { song ->
-                song.albumArtist?.takeIf { it.isNotBlank() }
-                    ?.let { raw -> splitArtists(raw).map { it to song } }
-                    .orEmpty()
-            }.groupBy({ it.first }, { it.second }).map { (name, songs) ->
-                artistFromRustSongs(
-                    id = artistIds[name]?.id ?: -1L,
-                    name = name,
-                    songs = songs,
-                    filterSingles = filterSingles,
-                    isAlbumArtist = true
-                )
-            }
-        } else {
-            rustSongs.flatMap { song -> song.artists.map { artist -> artist to song } }
-                .groupBy({ it.first }, { it.second }).map { (name, songs) ->
-                    artistFromRustSongs(
-                        id = artistIds[name]?.id ?: -1L,
-                        name = name,
-                        songs = songs,
-                        filterSingles = filterSingles,
-                        isAlbumArtist = name in albumArtistNames
-                    )
+        // SQL-side pre-filtering: only artists meeting the minimum song count.
+        val rustArtists = RustLib.allArtistsWithMinSongs(minimumSongCount)
+
+        val artists = rustArtists.map { rustArtist ->
+            val name = rustArtist.name
+            val songs = RustLib.getSongsByArtist(name)
+
+            // Determine if this artist is credited as album artist on any song.
+            val isAlbumArtist = if (onlyAlbumArtists) {
+                true
+            } else {
+                songs.any { song ->
+                    song.albumArtist?.let { splitArtists(it).contains(name) } == true
                 }
+            }
+
+            artistFromRustSongs(
+                id = rustArtist.id,
+                name = name,
+                songs = songs,
+                filterSingles = filterSingles,
+                isAlbumArtist = isAlbumArtist
+            )
         }.filter { it.songCount >= minimumSongCount }
+
         return with(ArtistSortMode.AllArtists) { artists.sorted() }
     }
 
     /** Resolve an artist by name, preferring album-artist grouping (detail pages). */
     suspend fun rustArtistByName(name: String): Artist? {
-        val rustSongs = RustLib.allSongs()
-        val albumArtistSongs = rustSongs.filter { song ->
-            song.albumArtist?.let { name in splitArtists(it) } == true
-        }
-        val (songs, isAlbumArtist) = if (albumArtistSongs.isNotEmpty()) {
-            albumArtistSongs to true
-        } else {
-            rustSongs.filter { name in it.artists } to false
-        }
+        val minimumSongCount = Preferences.minimumSongCountForArtist
+        val filterSingles = Preferences.ignoreSingles
+
+        // Songs indexed under this artist name (no need to load all songs).
+        val songs = RustLib.getSongsByArtist(name)
         if (songs.isEmpty()) return null
+
+        // Determine if this artist is credited as album artist on any song.
+        val isAlbumArtist = songs.any { song ->
+            song.albumArtist?.let { splitArtists(it).contains(name) } == true
+        }
+
         return artistFromRustSongs(
-            id = RustLib.allArtists().firstOrNull { it.name == name }?.id ?: -1L,
+            id = RustLib.allArtistsWithMinSongs(minimumSongCount)
+                .firstOrNull { it.name == name }?.id ?: -1L,
             name = name,
             songs = songs,
-            filterSingles = Preferences.ignoreSingles,
+            filterSingles = filterSingles,
             isAlbumArtist = isAlbumArtist
         )
     }

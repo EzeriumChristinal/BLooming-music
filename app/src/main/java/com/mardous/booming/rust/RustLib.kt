@@ -41,6 +41,7 @@ object RustLib {
     external fun querySongs(): String
     external fun queryAlbums(): String
     external fun queryArtists(): String
+    external fun queryArtistsWithMinSongs(minCount: Long): String
     external fun queryGenres(): String
     external fun searchSongs(query: String): String
     external fun songsByArtist(name: String): String
@@ -236,6 +237,8 @@ object RustLib {
     suspend fun allSongs(): List<RustSong> = withContext(Dispatchers.IO) { parseSongs(querySongs()) }
     suspend fun allAlbums(): List<RustAlbum> = withContext(Dispatchers.IO) { parseAlbums(queryAlbums()) }
     suspend fun allArtists(): List<RustArtist> = withContext(Dispatchers.IO) { parseArtists(queryArtists()) }
+    suspend fun allArtistsWithMinSongs(minCount: Int): List<RustArtist> =
+        withContext(Dispatchers.IO) { parseArtists(queryArtistsWithMinSongs(minCount.toLong())) }
     suspend fun allGenres(): List<RustGenre> = withContext(Dispatchers.IO) { parseGenres(queryGenres()) }
     suspend fun search(query: String): List<RustSong> =
         withContext(Dispatchers.IO) { parseSongs(searchSongs(query)) }

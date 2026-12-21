@@ -307,6 +307,37 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_queryArtists(
     })
 }
 
+/// Artists with at least `min_count` indexed songs, computed entirely in SQL.
+/// Avoids loading every song into memory just to list artists.
+#[no_mangle]
+pub extern "C" fn Java_com_mardous_booming_rust_RustLib_queryArtistsWithMinSongs(
+    env: JNIEnv,
+    _class: JClass,
+    min_count: jlong,
+) -> jstring {
+    guarded!(return_empty_json(&env), {
+        let json = with_db(|db| {
+            db.artists_with_min_songs(min_count).map(|artists| {
+                Value::Array(
+                    artists
+                        .iter()
+                        .map(|a| {
+                            json!({
+                                "id": a.id,
+                                "name": a.name,
+                                "songCount": a.song_count,
+                                "albumCount": a.album_count,
+                            })
+                        })
+                        .collect(),
+                )
+            }).map_err(|e| e.to_string())
+        })
+        .unwrap_or_else(|_| json!([]));
+        return_json(&env, json)
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn Java_com_mardous_booming_rust_RustLib_queryGenres(
     env: JNIEnv,
