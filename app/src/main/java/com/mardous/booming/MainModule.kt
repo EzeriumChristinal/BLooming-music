@@ -21,6 +21,7 @@ import androidx.preference.PreferenceManager
 import androidx.room.Room
 import com.mardous.booming.coil.CustomArtistImageManager
 import com.mardous.booming.coil.CustomPlaylistImageManager
+import com.mardous.booming.coil.cache.CoverCache
 import com.mardous.booming.core.BoomingDatabase
 import com.mardous.booming.core.MediaEventBus
 import com.mardous.booming.core.audio.AudioOutputObserver
@@ -146,6 +147,9 @@ private val mainModule = module {
     }
     single {
         AudioOutputObserver(context = androidContext())
+    }
+    single {
+        CoverCache(context = androidContext())
     }
     single {
         MediaEventBus()

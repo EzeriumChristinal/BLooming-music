@@ -728,6 +728,7 @@
     <string name="larger_header_image_summary">Show a bigger cover image in album, artist, and playlist details.</string>
     <string name="ui_scale_title">UI scale</string>
     <string name="ui_scale_summary">Scale the interface up or down independently of the system display size.</string>
+    <string name="ui_scale_percent">%1$d%%</string>
     <string name="widget_dynamic_colors_title">Dynamic colors</string>
     <string name="widget_dynamic_colors_summary">Adapt widget colors to the current track artwork.</string>
     <string name="widget_settings_title">Widget settings</string>

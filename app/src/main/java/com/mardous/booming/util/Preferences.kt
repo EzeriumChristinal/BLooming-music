@@ -113,7 +113,7 @@ object Preferences : KoinComponent {
 
     var uiScale: Float
         get() = preferences.getString(UI_SCALE, "1.0")?.toFloatOrNull() ?: 1f
-        set(value) = preferences.edit().putString(UI_SCALE, value.toString()).apply()
+        set(value) = preferences.edit().putString(UI_SCALE, value.coerceIn(MIN_UI_SCALE, MAX_UI_SCALE).toString()).apply()
 
     val isMaterialYouTheme: Boolean
         get() = preferences.getBoolean(MATERIAL_YOU, hasS())
@@ -552,6 +552,8 @@ const val BLACK_THEME = "black_theme"
 const val RUST_LIBRARY_ENABLED = "rust_library_enabled"
 const val RUST_AUDIO_PLAYER_ENABLED = "rust_audio_player_enabled"
 const val UI_SCALE = "ui_scale"
+const val MIN_UI_SCALE = 0.5f
+const val MAX_UI_SCALE = 3.0f
 const val MATERIAL_YOU = "material_you"
 const val USE_CUSTOM_FONT = "use_custom_font"
 const val APPBAR_MODE = "appbar_mode"

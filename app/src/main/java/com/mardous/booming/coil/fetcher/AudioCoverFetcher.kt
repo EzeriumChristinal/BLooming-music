@@ -10,6 +10,7 @@ import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
 import com.kyant.taglib.TagLib
+import com.mardous.booming.coil.cache.CoverCache
 import com.mardous.booming.coil.model.AudioCover
 import com.mardous.booming.coil.util.AudioCoverUtils
 import com.mardous.booming.core.storage.StorageAccessManager
@@ -20,7 +21,8 @@ import com.mardous.booming.extensions.media.isArtistNameUnknown
 import com.mardous.booming.util.ImageSize
 import com.mardous.booming.util.PREFERRED_IMAGE_SIZE
 import com.mardous.booming.util.Preferences.requireString
-import okio.IOException
+import java.io.ByteArrayInputStream
+import java.io.IOException
 import okio.buffer
 import okio.source
 
@@ -30,12 +32,30 @@ class AudioCoverFetcher(
     private val repository: Repository,
     private val storageAccessManager: StorageAccessManager,
     private val cover: AudioCover,
-    private val imageSize: String
+    private val imageSize: String,
+    private val coverCache: CoverCache
 ) : Fetcher {
 
     private val contentResolver get() = options.context.contentResolver
 
     override suspend fun fetch(): FetchResult? {
+        // Content-addressable cache key: same albumId + lastModified => same cover
+        val cacheKey = coverCache.coverKey(cover.albumId, cover.lastModified)
+
+        // 1. Check memory/disk cache first (fastest path, no FS read or decode)
+        val cachedBytes = coverCache.getBytes(cacheKey)
+        if (cachedBytes != null) {
+            return SourceFetchResult(
+                source = ImageSource(
+                    source = ByteArrayInputStream(cachedBytes).source().buffer(),
+                    fileSystem = options.fileSystem,
+                    metadata = null
+                ),
+                mimeType = "image/jpeg",
+                dataSource = DataSource.DISK
+            )
+        }
+
         val stream = try {
             if (cover.isIgnoreMediaStore || cover.uri.scheme == "file") {
                 // File-backed song (e.g. Rust index): no MediaStore row exists,
@@ -72,13 +92,18 @@ class AudioCoverFetcher(
         }
 
         if (stream == null) return null
+
+        // Read stream into bytes and cache before returning
+        val bytes = stream.readBytes()
+        coverCache.putBytes(cacheKey, bytes)
+
         return SourceFetchResult(
             source = ImageSource(
-                source = stream.source().buffer(),
+                source = ByteArrayInputStream(bytes).source().buffer(),
                 fileSystem = options.fileSystem,
                 metadata = null
             ),
-            mimeType = null,
+            mimeType = "image/jpeg",
             dataSource = DataSource.DISK
         )
     }
@@ -93,7 +118,8 @@ class AudioCoverFetcher(
     class Factory(
         private val preferences: SharedPreferences,
         private val repository: Repository,
-        private val storageAccessManager: StorageAccessManager
+        private val storageAccessManager: StorageAccessManager,
+        private val coverCache: CoverCache
     ) : Fetcher.Factory<AudioCover> {
         override fun create(
             data: AudioCover,
@@ -106,7 +132,8 @@ class AudioCoverFetcher(
                 repository = repository,
                 storageAccessManager = storageAccessManager,
                 cover = data,
-                imageSize = preferences.requireString(PREFERRED_IMAGE_SIZE, ImageSize.MEDIUM)
+                imageSize = preferences.requireString(PREFERRED_IMAGE_SIZE, ImageSize.MEDIUM),
+                coverCache = coverCache
             )
         }
     }

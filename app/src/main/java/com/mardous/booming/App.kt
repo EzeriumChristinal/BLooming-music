@@ -123,7 +123,7 @@ class App : Application(), SingletonImageLoader.Factory {
     /** Apply the user-selected UI scale to the app's display metrics. */
     private fun applyUiScale(prefs: SharedPreferences) {
         val scale = prefs.getString(UI_SCALE, "1.0")?.toFloatOrNull() ?: 1f
-        if (scale <= 0f || scale == 1f || scale > 3f) return
+        if (scale <= 0f || scale == 1f) return
         val metrics = resources.displayMetrics
         val scaled = (metrics.densityDpi * scale).roundToInt()
         if (scaled != metrics.densityDpi) {
@@ -166,7 +166,8 @@ class App : Application(), SingletonImageLoader.Factory {
                     AudioCoverFetcher.Factory(
                         preferences = get(),
                         repository = get(),
-                        storageAccessManager = get()
+                        storageAccessManager = get(),
+                        coverCache = get()
                     )
                 )
 
