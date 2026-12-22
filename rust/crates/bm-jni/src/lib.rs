@@ -307,6 +307,27 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_queryArtists(
     })
 }
 
+/// Artist id by name (COLLATE NOCASE), one row — no full scan.
+#[no_mangle]
+pub extern "C" fn Java_com_mardous_booming_rust_RustLib_queryArtistIdByName(
+    mut env: JNIEnv,
+    _class: JClass,
+    name: JString,
+) -> jlong {
+    guarded!(-1, {
+        let name = match get_string_arg(&mut env, &name) {
+            Ok(n) => n,
+            Err(_) => return -1,
+        };
+        with_db(|db| {
+            db.artist_id_by_name(&name)
+                .map(|id| id.unwrap_or(-1) as jlong)
+                .map_err(|e| e.to_string())
+        })
+        .unwrap_or(-1)
+    })
+}
+
 /// Artists with at least `min_count` indexed songs, computed entirely in SQL.
 /// Avoids loading every song into memory just to list artists.
 #[no_mangle]
@@ -361,6 +382,33 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_queryGenres(
             }).map_err(|e| e.to_string())
         })
         .unwrap_or_else(|_| json!([]));
+        return_json(&env, json)
+    })
+}
+
+/// Distinct release years with song counts, computed entirely in SQL.
+/// Avoids loading every song into memory just to list years.
+#[no_mangle]
+pub extern "C" fn Java_com_mardous_booming_rust_RustLib_queryYears(
+    env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guarded!(return_empty_json(&env), {
+        let json = with_db(|db| {
+            db.years().map(|years| {
+                Value::Array(
+                    years
+                        .iter()
+                        .map(|(year, count)| {
+                            json!({
+                                "year": year,
+                                "songCount": count,
+                            })
+                        })
+                        .collect(),
+                )
+            }).map_err(|e| e.to_string())
+        }).unwrap_or_else(|_| json!([]));
         return_json(&env, json)
     })
 }

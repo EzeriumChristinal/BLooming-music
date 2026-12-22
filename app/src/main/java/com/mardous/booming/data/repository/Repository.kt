@@ -186,11 +186,8 @@ class RealRepository(
 
     override suspend fun allYears(): List<ReleaseYear> =
         if (rustAvailable()) {
-            rustLibrary.allSongs()
-                .groupBy { it.year }
-                .filterKeys { it > 0 }
-                .entries
-                .map { ReleaseYear(it.key, it.value.sortedWith(compareBy { it.trackNumber })) }
+            rustLibrary.rustYears()
+                .map { ReleaseYear(it.year, emptyList(), it.songCount) }
                 .sortedByDescending { it.year }
         } else specialRepository.releaseYears()
 

@@ -78,6 +78,33 @@ Audio decoding happens in Rust. Decoded PCM samples are converted to 16-bit sign
 
 Cover art is served through a custom ContentProvider (CoverProvider) that extracts embedded pictures or folder art and caches them to disk.
 
+## Performance
+
+The Rust port targets responsiveness on large libraries: scanning and indexing stay off the UI thread, SQLite queries are batched (multi-VALUES INSERT, single transaction, RETURNING id), and read queries compute grouping in SQL instead of loading every song into Kotlin.
+
+Representative criterion benchmarks (in-isolation averages over 5+ runs, 1000-song index):
+
+| Benchmark | Time |
+|-----------|------|
+| db/upsert_song | ~183 µs |
+| db/all_songs_1000 | ~3.9 ms |
+| db/albums | ~534 µs |
+| db/years | ~150 µs |
+| scanner/scan_cold | ~827 µs |
+| scanner/scan_warm | ~59 µs |
+
+Numbers vary with hardware and concurrent load; measure with `cargo bench -p bm-core --bench engine` on your machine.
+
+### What changed vs. upstream MediaStore path
+
+- Independent scanner: walks configured filesystem roots directly (no MediaStore dependency), so the library is indexed even on devices/storage MediaStore doesn't surface.
+- Multi-artist/multi-genre: each song is indexed under every credited artist and genre, split on feat/ft/featuring/with/vs/and/&/x/ and comma/semicolon separators, preserving aggregate names like "Various Artists".
+- SQL-side grouping: artist/genre/year listings are computed in SQLite (GROUP BY/HAVING) rather than loading all songs into memory and grouping in Kotlin — no frame queue while scrolling a huge library.
+- Batched upserts: songs are inserted in one multi-VALUES statement inside a single transaction with RETURNING id, avoiding per-song UPDATEs and SELECTs.
+- Cover cache: content-addressable disk cache (FNV-1a keys) with a 100 MiB byte cap and smallest-file-first eviction; palette extraction runs off the main thread with per-image caching.
+- Decode in Rust: symphonia decodes directly to s16 PCM with ReplayGain applied on the Rust side, avoiding a float-array copy across the JNI boundary.
+- UI scale: a density-DPI slider applies immediately without restart.
+
 ## License
 
 GPL-3.0-only. See LICENSE for details.

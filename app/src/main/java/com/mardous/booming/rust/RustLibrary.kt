@@ -192,7 +192,6 @@ class RustLibrary(context: Context) {
 
     /** Resolve an artist by name, preferring album-artist grouping (detail pages). */
     suspend fun rustArtistByName(name: String): Artist? {
-        val minimumSongCount = Preferences.minimumSongCountForArtist
         val filterSingles = Preferences.ignoreSingles
 
         // Songs indexed under this artist name (no need to load all songs).
@@ -204,9 +203,9 @@ class RustLibrary(context: Context) {
             song.albumArtist?.let { splitArtists(it).contains(name) } == true
         }
 
+        // Targeted id lookup — no full artist scan (allArtistsWithMinSongs) needed here.
         return artistFromRustSongs(
-            id = RustLib.allArtistsWithMinSongs(minimumSongCount)
-                .firstOrNull { it.name == name }?.id ?: -1L,
+            id = RustLib.artistIdByName(name),
             name = name,
             songs = songs,
             filterSingles = filterSingles,
@@ -219,6 +218,9 @@ class RustLibrary(context: Context) {
 
     suspend fun rustGenres(): List<Genre> =
         RustLib.allGenres().map { Genre(it.id, it.name, it.songCount) }
+
+    /** Release years with song counts, computed entirely in SQL (no full-song load). */
+    suspend fun rustYears(): List<RustLib.RustYear> = RustLib.allYearsRust()
 
     suspend fun rustGenreById(id: Long): Genre? =
         rustGenres().firstOrNull { it.id == id }

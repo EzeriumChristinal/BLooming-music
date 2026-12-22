@@ -115,6 +115,7 @@ fn bench_db(c: &mut Criterion) {
     group.bench_function("all_songs_1000", |b| b.iter(|| db.all_songs().unwrap()));
     group.bench_function("albums", |b| b.iter(|| db.albums().unwrap()));
     group.bench_function("artists", |b| b.iter(|| db.artists().unwrap()));
+    group.bench_function("years", |b| b.iter(|| db.years().unwrap()));
     group.bench_function("genres", |b| b.iter(|| db.genres().unwrap()));
     group.bench_function("songs_by_artist", |b| {
         b.iter(|| db.songs_by_artist("Artist 3").unwrap())

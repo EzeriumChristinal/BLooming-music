@@ -731,6 +731,16 @@ impl Database {
         rows.collect()
     }
 
+    /// Distinct years with song counts, computed entirely in SQL.
+    /// Avoids loading every song into memory just to list release years.
+    pub fn years(&self) -> rusqlite::Result<Vec<(i64, i64)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT year, COUNT(*) FROM songs WHERE year > 0 GROUP BY year ORDER BY year DESC",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?;
+        rows.collect()
+    }
+
     pub fn song_count(&self) -> rusqlite::Result<i64> {
         self.conn.query_row("SELECT COUNT(*) FROM songs", [], |r| r.get(0))
     }
@@ -741,6 +751,17 @@ impl Database {
             .query_row("SELECT name FROM artists WHERE id = ?1", params![id], |r| {
                 r.get(0)
             })
+            .optional()
+    }
+
+    /// Look up an artist id by name (COLLATE NOCASE), one row — no full scan.
+    pub fn artist_id_by_name(&self, name: &str) -> rusqlite::Result<Option<i64>> {
+        self.conn
+            .query_row(
+                "SELECT id FROM artists WHERE name = ?1 COLLATE NOCASE",
+                params![name],
+                |r| r.get(0),
+            )
             .optional()
     }
 }

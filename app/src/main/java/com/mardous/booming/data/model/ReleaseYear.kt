@@ -22,13 +22,14 @@ import com.mardous.booming.data.SongProvider
 import kotlinx.parcelize.Parcelize
 
 @Parcelize
-class ReleaseYear(val year: Int, override val songs: List<Song>) : Parcelable, SongProvider {
+class ReleaseYear(
+    val year: Int,
+    override val songs: List<Song>,
+    val songCount: Int = songs.size,
+) : Parcelable, SongProvider {
 
     val name: String
         get() = year.toString()
-
-    val songCount: Int
-        get() = songs.size
 
     fun safeGetFirstSong(): Song = songs.firstOrNull() ?: Song.emptySong
 

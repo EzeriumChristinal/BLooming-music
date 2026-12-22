@@ -124,7 +124,7 @@ pub fn find_folder_art(path: &Path) -> Option<PathBuf> {
     for entry in &entries {
         let name = entry.file_name().to_string_lossy().into_owned();
         if FOLDER_ART_NAMES.contains(&name.as_str())
-            && entry.file_type().map_or(false, |ft| ft.is_file())
+            && entry.file_type().is_ok_and(|ft| ft.is_file())
         {
             return Some(entry.path());
         }
@@ -134,7 +134,7 @@ pub fn find_folder_art(path: &Path) -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = entries
         .into_iter()
         .filter(|entry| {
-            let is_file = entry.file_type().map_or(false, |ft| ft.is_file());
+            let is_file = entry.file_type().is_ok_and(|ft| ft.is_file());
             if !is_file {
                 return false;
             }
