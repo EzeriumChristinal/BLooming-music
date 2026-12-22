@@ -96,6 +96,7 @@ class RustAudioPlayer {
         track.play()
         audioTrack = track
         val gainDb = RustLib.replayGainDbForSong(path, mode, preAmp, preAmpWithoutTag)
+        currentGainDb = gainDb
         startDecoding(track, gainDb)
     }
 

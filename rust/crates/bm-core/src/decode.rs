@@ -1,13 +1,11 @@
-//! Audio decoding with **symphonia**.
+//! Audio decoding with symphonia.
 //!
-//! This is the Rust replacement for ExoPlayer's Media3 extractor/decoder
-//! pipeline: any container symphonia supports is decoded to interleaved
-//! `f32` PCM (normalized to -1.0..=1.0), ready to be fed to an audio output
-//! (AAudio/OpenSL ES via JNI, or a host audio backend).
+//! Decodes audio containers to interleaved f32 PCM (-1.0..=1.0) for audio
+//! output (AAudio/OpenSL ES via JNI, or host backend).
 //!
 //! Streaming design: call `next_chunk()` repeatedly; each call returns the
-//! next decoded block of samples or `None` at end of stream. Corrupt packets
-//! are skipped instead of aborting playback.
+//! next decoded block or `None` at end of stream. Corrupt packets are skipped
+//! instead of aborting playback.
 
 use std::path::Path;
 
@@ -105,14 +103,13 @@ impl SymphoniaDecoder {
     }
 
     /// Decode the next block of interleaved f32 samples.
-    /// `Ok(None)` means end of stream (or an unrecoverable container error).
+    /// `Ok(None)` means end of stream.
     pub fn next_chunk(&mut self) -> anyhow::Result<Option<Vec<f32>>> {
         loop {
             let packet = match self.format.next_packet() {
                 Ok(p) => p,
-                // A corrupt/undecodable packet must not abort the whole stream;
-                // skip it and keep decoding, per the documented contract.
-                Err(_e) => {
+                // Corrupt packets are skipped; they must not abort the stream.
+                Err(_) => {
                     self.skipped_packets += 1;
                     continue;
                 }
@@ -122,7 +119,7 @@ impl SymphoniaDecoder {
             }
             let decoded = match self.decoder.decode(&packet) {
                 Ok(d) => d,
-                Err(_e) => {
+                Err(_) => {
                     self.skipped_packets += 1;
                     continue;
                 }
@@ -155,6 +152,22 @@ impl SymphoniaDecoder {
                 .into_iter()
                 .map(|v| (v.clamp(-1.0, 1.0) * 32767.0) as i16)
                 .collect()
+        }))
+    }
+
+    /// Decode the next block directly into little-endian s16 PCM bytes.
+    ///
+    /// Like [`next_chunk_s16`] but writes directly to bytes without an
+    /// intermediate `Vec<i16>`, halving allocations per chunk during playback.
+    pub fn next_chunk_s16_bytes(&mut self) -> anyhow::Result<Option<Vec<u8>>> {
+        let samples = self.next_chunk()?;
+        Ok(samples.map(|chunk| {
+            let mut bytes = Vec::with_capacity(chunk.len() * 2);
+            for s in chunk {
+                let v = s.clamp(-1.0, 1.0) * 32767.0;
+                bytes.extend_from_slice(&(v as i16).to_le_bytes());
+            }
+            bytes
         }))
     }
 

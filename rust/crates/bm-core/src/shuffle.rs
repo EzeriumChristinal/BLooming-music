@@ -265,7 +265,13 @@ impl ImprovedShuffleOrder {
                 *v += 1;
             }
         }
-        let pos = self.index_in_shuffled[new_index_from as usize] as usize;
+        let pos = match self.index_in_shuffled.get(new_index_from as usize) {
+            Some(&pos) => pos as usize,
+            // Out-of-range index: leave the order unchanged (defensive; the
+            // Kotlin original would throw, but here we prefer not to panic at
+            // the FFI boundary).
+            None => return self.clone(),
+        };
         new_shuffled.insert(pos, new_index_from);
         // Kotlin passes the same Random instance here (state shared, not reseeded).
         Self::build(new_shuffled, self.random.get())

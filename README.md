@@ -1,163 +1,83 @@
-<div align="center">
+# Booming Music (fork)
 
-<img src="metadata/en-US/images/icon.png" width="160" height="160" alt="Booming Music icon">
+This fork of Booming Music is an Android music player. It scans music files directly from the filesystem instead of relying on MediaStore, decodes audio with the symphonia decoder, and keeps a Rust core for library indexing, tag reading, cover art, shuffle order, sorting, queue management, and color palette extraction.
 
-# Booming Music
+## What it does
 
-### Modern design. Pure sound. Fully yours.
+The app plays audio files from device storage. It walks configured music folders, reads audio tags with lofty, probes duration with symphonia, and maintains a SQLite index incrementally so only changed files are re-read. Songs are indexed under every credited artist and genre, supporting multi-artist and multi-genre tracks.
 
-[![Latest Release](https://img.shields.io/github/v/release/mardous/BoomingMusic?style=for-the-badge&label=Release&logo=github)](https://github.com/mardous/BoomingMusic/releases/latest)
-[![F-Droid version](https://img.shields.io/f-droid/v/com.mardous.booming?style=for-the-badge&label=F-Droid&logo=fdroid)](https://f-droid.org/packages/com.mardous.booming/)
-[![Downloads](https://img.shields.io/github/downloads/mardous/BoomingMusic/total?style=for-the-badge&logo=github&label=Downloads)](https://github.com/mardous/BoomingMusic/releases)
-[![License: GPL v3](https://img.shields.io/github/license/mardous/BoomingMusic?style=for-the-badge&color=orange&label=License&logo=gnu)](LICENSE.txt)
-[![Contributor Covenant](https://img.shields.io/badge/Contributor_Covenant-2.1-4baaaa.svg?style=for-the-badge&logo=contributorcovenant)](CODE_OF_CONDUCT.md)
-[![Telegram Channel](https://img.shields.io/badge/Telegram-Join_Chat-blue?style=for-the-badge&logo=telegram)](https://t.me/mardousdev)
+The app shows album art, artist pages, genre pages, and playlists. It supports gapless playback, shuffle, and repeat. It includes home screen widgets and Android Auto support.
 
-<a href="https://play.google.com/store/apps/details?id=com.mardous.booming"><img src="assets/badge-playstore.png" height="60" alt="Play Store"></a>
-<a href="https://f-droid.org/packages/com.mardous.booming/"><img src="assets/badge-fdroid.png" height="60" alt="F-Droid"></a>
-<a href="https://apt.izzysoft.de/packages/com.mardous.booming/"><img src="assets/badge-izzyondroid.png" height="60" alt="IzzyOnDroid"></a>
-<a href="https://github.com/mardous/BoomingMusic/releases"><img src="assets/badge-github.png" height="60" alt="GitHub Release"></a>
-<a href="https://www.openapk.net/boomingmusic/com.mardous.booming/"><img src="assets/badge-openapk.png" height="60" alt="OpenAPK"></a>
-<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/mardous/BoomingMusic/"><img src="assets/badge-obtainium.png" height="60" alt="Obtainium"></a>
+## Build
 
-</div>
+The project uses Gradle with Kotlin for the app and Rust for the core engine.
 
-> [!IMPORTANT]
-> For your safety, we recommend downloading Booming Music only from the sources listed here.
+### Prerequisites
 
-## 🗂️ Table of Contents
+- Android Studio or the Android SDK command-line tools
+- Android NDK (for building the Rust native library)
+- Rust toolchain with Android targets installed
 
-- [✨ Key Features](#-key-features)
-- [📸 Screenshots](#-screenshots)
-- [🧩 Roadmap](#-roadmap)
-- [🤝 Contributing](#-contributing)
-- [💖 Support Development](#-support-development)
-- [🔗 Useful Links](#-useful-links)
-- [🙌 Credits](#-credits)
-- [⚖️ License](#-license)
+### Build variants
 
-## ✨ Key Features
+The app has three product flavors:
 
-- 🎼 **Automatic Lyrics Download & Editing** – Automatically fetch, sync, and edit lyrics with ease.
-- 💬 **Word-by-Word Synced Lyrics** – Enjoy immersive real-time lyric playback with word-level timing.
-- 🌍 **Translated Lyrics Support** – Display dual-language lyrics via TTML or LRC with translations.
-- 🔊 **Built-in Equalizer** – Powerful EQ with up to 15 fully configurable bands and customizable profiles.
-- 🎧 **AutoEq Support** – Import professionally tuned headphone correction profiles for the most accurate sound possible.
-- 🔄 **Gapless Playback** – Smooth transitions between songs with zero interruption.
-- 🧠 **Smart Playlists** – Auto-generated lists like *Recently Played*, *Most Played*, and *History*.
-- 📈 **Native Scrobbling** – Seamlessly sync your listening history with **Last.fm** and **ListenBrainz**.
-- 🎧 **Bluetooth & Headset Controls** – Manage playback easily via connected devices.
-- 🚗 **Android Auto Integration** – Full hands-free experience on the road.
-- 🎨 **Material You Design** – Dynamic theming for a modern and personal interface.
-- 📂 **Folder Browsing** – Play songs directly from any folder.
-- ⏰ **Sleep Timer** – Automatically stop playback after a set time.
-- 🧩 **Widgets** – Lock screen and home screen controls for quick access.
-- 🔖 **Tag Editor** – Edit song metadata such as title, artist, and album info.
-- 🔉 **ReplayGain Support** – Maintain consistent volume across all tracks.
-- 🖼️ **Automatic Artist Images** – Download artist artwork for a polished library look.
-- 🚫 **Library Filtering** – Easily exclude or include folders with blacklist/whitelist options.
+| Flavor | Network features | Built-in updater | Lyrically provider |
+|--------|-----------------|------------------|-------------------|
+| github | On | On | On |
+| fdroid | Off | Off | On |
+| playstore | On | Off | Off |
 
-## 📸 Screenshots
+Build a debug APK:
 
-<div align="center">
-<table>
-<tr>
-<td align="center" width="25%"><img src="assets/screenshots/Home.jpg" alt="Home" width="180"/></td>
-<td align="center" width="25%"><img src="assets/screenshots/Player_Expressive.jpg" alt="Expressive Player" width="180"/></td>
-<td align="center" width="25%"><img src="assets/screenshots/Player_Gradient.jpg" alt="Gradient Player" width="180"/></td>
-<td align="center" width="25%"><img src="assets/screenshots/Favorites.jpg" alt="Favorites" width="180"/></td>
-</tr>
-<tr>
-<td align="center" width="25%"><img src="assets/screenshots/Lyrics_Full.jpg" alt="Immersive Lyrics" width="180"/></td>
-<td align="center" width="25%"><img src="assets/screenshots/Lyrics_Player.jpg" alt="Player Lyrics" width="180"/></td>
-<td align="center" width="25%"><img src="assets/screenshots/Lyrics_Editor.jpg" alt="Lyrics Editor" width="180"/></td>
-<td align="center" width="25%"><img src="assets/screenshots/Tag_Editor.jpg" alt="Tag Editor" width="180"/></td>
-</tr>
-<tr>
-<td align="center" width="25%"><img src="assets/screenshots/EQ.jpg" alt="EQ" width="180"/></td>
-<td align="center" width="25%"><img src="assets/screenshots/AutoEq.jpg" alt="AutoEq" width="180"/></td>
-<td align="center" width="25%"><img src="assets/screenshots/Sound_Settings.jpg" alt="Sound Settings" width="180"/></td>
-<td align="center" width="25%"><img src="assets/screenshots/Info.jpg" alt="Info Sheet" width="180"/></td>
-</tr>
-</table>
-</div>
+./gradlew assembleGithubDebug
 
-## 🤝 Contributing
+Build a release APK:
 
-Booming Music is open-source — contributions are **always welcome!**
-Check the [Contributing Guide](CONTRIBUTING.md) for details.
+./gradlew assembleGithubRelease
 
-If you enjoy the app or want to support its development, give the repo a ⭐ — it really helps!
-You can also:
-- Open issues
-- Submit pull requests
-- Suggest new ideas
+Release signing requires a keystore. Set KEYSTORE_FILE, KEY_ALIAS, KEY_PASSWORD, and STORE_PASSWORD environment variables, or create a keystore.properties file in the project root.
 
-**Translations:** Managed on [Hosted Weblate](https://hosted.weblate.org/projects/booming-music/).
+### Rust targets
 
-[![Translation Status](https://hosted.weblate.org/widget/booming-music/horizontal-auto.svg)](https://hosted.weblate.org/projects/booming-music/)
+The Rust core builds for four Android ABIs: arm64-v8a, armeabi-v7a, x86_64, and x86. The NDK clang toolchain compiles the C dependencies (rusqlite uses bundled SQLite).
 
-## 💖 Support Development
-
-Booming Music is an open-source project developed and maintained with passion in my spare time.
-If you enjoy the app and the free features it offers, please consider supporting me to help cover
-development costs and dedicate more time to new features.
-
-Your support is greatly appreciated and keeps me motivated to continue improving Booming Music!
-
-<div align="center">
-
-<a href="https://ko-fi.com/christiaam" target="_blank">
-<img src="https://storage.ko-fi.com/cdn/brandasset/v2/support_me_on_kofi_red.png" alt="Support me on Ko-fi" style="border: 0px; height: 40px;" />
-</a>
-
-</div>
-
-## 🔗 Useful Links
-
-- 🔐 **[Requested Permissions](https://github.com/mardous/BoomingMusic/wiki/Advanced-Info#-permissions)**  
-  What the app needs and why
-
-- 🚘 **[Android Auto Setup](https://github.com/mardous/BoomingMusic/wiki/Advanced-Info#-android-auto-setup)**  
-  How to enable and troubleshoot
-
-- 🎧 **[Supported Formats](https://github.com/mardous/BoomingMusic/wiki/Advanced-Info#-supported-formats)**  
-  Compatible audio formats
-
-- ❓ **[FAQ](https://github.com/mardous/BoomingMusic/wiki/FAQ)**  
-  Common questions
-
-## 🙌 Credits
-
-Build upon the work of: [Retro Music Player](https://github.com/RetroMusicPlayer/RetroMusicPlayer). Also thanks to:
-
-- [Gramophone](https://github.com/FoedusProgramme/Gramophone)
-- [AutoEq](https://github.com/jaakkopasanen/AutoEq)
-- [LRCLib](https://lrclib.net/)
-- [Better Lyrics](https://better-lyrics.boidu.dev/)
-- [Lyrically API](https://lyrics.paxsenix.org/) (by [Alex](https://github.com/Paxsenix0))
-
-## ⚖️ License
+## Project structure
 
 ```
-GNU General Public License - Version 3
-
-Copyright (C) 2025-2026 Christians Martínez Alvarado
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <http://www.gnu.org/licenses/>.
+BoomingMusic/
+├── app/
+│   ├── src/main/
+│   │   ├── java/com/mardous/booming/
+│   │   ├── res/
+│   │   └── AndroidManifest.xml
+│   ├── src/shared/java/
+│   └── build.gradle.kts
+├── rust/
+│   ├── crates/bm-core/
+│   └── crates/bm-jni/
+├── build.gradle.kts
+├── settings.gradle.kts
+└── local.properties
 ```
 
----
+## Rust core
 
-<p align="center"><a href="#readme">⬆️ Back to top</a></p>
+The Rust core replaces the MediaStore extractor/decoder pipeline and ExoPlayer components:
+
+- bm-core: Library scanning, tag reading (lofty), SQLite storage (rusqlite), audio decoding (symphonia), ReplayGain, palette extraction, shuffle engine, sort engine, queue management
+- bm-jni: JNI bindings exposing the Rust engine to the Kotlin app
+
+The core is opt-in. When disabled, the app falls back to MediaStore-backed repositories.
+
+## Architecture
+
+The app uses Jetpack Compose for the UI and Koin for dependency injection. The Rust core owns the library index in a SQLite database, and the Kotlin layer queries it through JNI.
+
+Audio decoding happens in Rust. Decoded PCM samples are converted to 16-bit signed integers on the Rust side before crossing the JNI boundary, avoiding a float array copy on the app side.
+
+Cover art is served through a custom ContentProvider (CoverProvider) that extracts embedded pictures or folder art and caches them to disk.
+
+## License
+
+GPL-3.0-only. See LICENSE for details.

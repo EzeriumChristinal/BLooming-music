@@ -387,18 +387,16 @@ class CoverProvider : ContentProvider(), KoinComponent {
         }
     }
 
-    private fun openFileCommon(
+    private suspend fun openFileCommon(
         uri: Uri,
         size: Point?,
         signal: CancellationSignal?
     ): AssetFileDescriptor? {
         if (uri.pathSegments.size < 2) throw IllegalArgumentException("Invalid uri: $uri")
-        return runBlocking {
-            signal?.throwIfCanceled()
-            val job = currentCoroutineContext().job
-            signal?.setOnCancelListener { job.cancel() }
-            openFileCommon(uri, size)
-        }
+        signal?.throwIfCanceled()
+        val job = currentCoroutineContext().job
+        signal?.setOnCancelListener { job.cancel() }
+        return openFileCommon(uri, size)
     }
 
     override fun openFile(
@@ -408,7 +406,9 @@ class CoverProvider : ContentProvider(), KoinComponent {
     ): ParcelFileDescriptor? {
         try {
             if (mode != "r") throw IllegalArgumentException("Read-only provider")
-            val afd = openFileCommon(uri, null, signal)
+            val afd = runBlocking {
+                openFileCommon(uri, null, signal)
+            }
             if (afd != null && (afd.declaredLength != AssetFileDescriptor.UNKNOWN_LENGTH || afd.startOffset != 0L)) {
                 // We don't support partial offsets for openFile return as PFD
                 return null
@@ -429,7 +429,9 @@ class CoverProvider : ContentProvider(), KoinComponent {
     ): AssetFileDescriptor? {
         try {
             if (mode != "r") throw IllegalArgumentException("Read-only provider")
-            return openFileCommon(uri, null, signal)
+            return runBlocking {
+                openFileCommon(uri, null, signal)
+            }
         } catch (_: CancellationException) {
             throw OperationCanceledException()
         } catch (e: Exception) {
@@ -452,7 +454,9 @@ class CoverProvider : ContentProvider(), KoinComponent {
                 val size = opts?.let {
                     BundleCompat.getParcelable(it, ContentResolver.EXTRA_SIZE, Point::class.java)
                 }
-                return openFileCommon(uri, size, signal)
+                return runBlocking {
+                    openFileCommon(uri, size, signal)
+                }
             }
             return null
         } catch (_: CancellationException) {

@@ -73,10 +73,10 @@ class GenreAdapter(
         return dataSet[position].id
     }
 
-    override fun getPopupText(view: View, position: Int): CharSequence {
-        val genre = dataSet.getOrNull(position) ?: return ""
-        return if (genre.id != -1L) genre.name.asSectionName() else ""
-    }
+    override fun getPopupText(view: View, position: Int): CharSequence =
+        dataSet.getOrNull(position)?.let { genre ->
+            if (genre.id != -1L) genre.name.asSectionName() else ""
+        } ?: ""
 
     inner class ViewHolder(itemView: View) : MediaEntryViewHolder(itemView) {
 

@@ -1,14 +1,11 @@
 //! SQLite storage for the library.
 //!
-//! Schema notes:
-//! - `songs` holds one row per file; artist and genre relations live in
-//!   junction tables so multi-artist / multi-genre tracks are indexed under
-//!   every credited name (the upstream roadmap's multi-artist support).
-//! - Artist and genre names are UNIQUE ... COLLATE NOCASE so "rock" and
-//!   "Rock" cannot become two genres.
-//! - Incremental scans are driven by `path -> (size, mtime)`; unchanged
-//!   files are skipped without re-reading tags.
+//! `songs` holds one row per file; artist/genre relations live in junction
+//! tables (multi-artist/multi-genre support). Artist and genre names are
+//! UNIQUE COLLATE NOCASE. Incremental scans use `path -> (size, mtime)` to
+//! skip unchanged files without re-reading tags.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use rusqlite::{params, Connection, OptionalExtension};
@@ -47,61 +44,60 @@ impl Database {
 
     fn migrate(&self) -> rusqlite::Result<()> {
         self.conn.execute_batch(
-            "
-            CREATE TABLE IF NOT EXISTS songs (
-                id            INTEGER PRIMARY KEY,
-                path          TEXT NOT NULL UNIQUE,
-                title         TEXT NOT NULL,
-                track_number  INTEGER NOT NULL DEFAULT 0,
-                disc_number   INTEGER NOT NULL DEFAULT 0,
-                year          INTEGER NOT NULL DEFAULT 0,
-                size          INTEGER NOT NULL DEFAULT 0,
-                duration_ms   INTEGER NOT NULL DEFAULT 0,
-                date_added    INTEGER NOT NULL DEFAULT 0,
-                date_modified INTEGER NOT NULL DEFAULT 0,
-                album         TEXT NOT NULL DEFAULT 'Unknown Album',
-                album_artist  TEXT,
-                album_id      INTEGER,
-                extension     TEXT NOT NULL DEFAULT '',
-                has_cover     INTEGER NOT NULL DEFAULT 0
-            );
-
-            CREATE TABLE IF NOT EXISTS albums (
-                id    INTEGER PRIMARY KEY,
-                name  TEXT NOT NULL,
-                artist TEXT NOT NULL DEFAULT 'Unknown',
-                year  INTEGER NOT NULL DEFAULT 0,
-                UNIQUE(name COLLATE NOCASE, artist COLLATE NOCASE)
-            );
-
-            CREATE TABLE IF NOT EXISTS artists (
-                id   INTEGER PRIMARY KEY,
-                name TEXT NOT NULL UNIQUE COLLATE NOCASE
-            );
-
-            CREATE TABLE IF NOT EXISTS song_artists (
-                song_id   INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
-                artist_id INTEGER NOT NULL REFERENCES artists(id) ON DELETE CASCADE,
-                position  INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (song_id, artist_id)
-            );
-
-            CREATE TABLE IF NOT EXISTS genres (
-                id   INTEGER PRIMARY KEY,
-                name TEXT NOT NULL UNIQUE COLLATE NOCASE
-            );
-
-            CREATE TABLE IF NOT EXISTS song_genres (
-                song_id  INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
-                genre_id INTEGER NOT NULL REFERENCES genres(id) ON DELETE CASCADE,
-                position INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (song_id, genre_id)
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_songs_album ON songs(album_id);
-            CREATE INDEX IF NOT EXISTS idx_song_artists_artist ON song_artists(artist_id);
-            CREATE INDEX IF NOT EXISTS idx_song_genres_genre ON song_genres(genre_id);
-            ",
+            "\
+            CREATE TABLE IF NOT EXISTS songs (\
+                id            INTEGER PRIMARY KEY,\
+                path          TEXT NOT NULL UNIQUE,\
+                title         TEXT NOT NULL,\
+                track_number  INTEGER NOT NULL DEFAULT 0,\
+                disc_number   INTEGER NOT NULL DEFAULT 0,\
+                year          INTEGER NOT NULL DEFAULT 0,\
+                size          INTEGER NOT NULL DEFAULT 0,\
+                duration_ms   INTEGER NOT NULL DEFAULT 0,\
+                date_added    INTEGER NOT NULL DEFAULT 0,\
+                date_modified INTEGER NOT NULL DEFAULT 0,\
+                album         TEXT NOT NULL DEFAULT 'Unknown Album',\
+                album_artist  TEXT,\
+                album_id      INTEGER,\
+                extension     TEXT NOT NULL DEFAULT '',\
+                has_cover     INTEGER NOT NULL DEFAULT 0\
+            );\
+\
+            CREATE TABLE IF NOT EXISTS albums (\
+                id    INTEGER PRIMARY KEY,\
+                name  TEXT NOT NULL,\
+                artist TEXT NOT NULL DEFAULT 'Unknown',\
+                year  INTEGER NOT NULL DEFAULT 0,\
+                UNIQUE(name COLLATE NOCASE, artist COLLATE NOCASE)\
+            );\
+\
+            CREATE TABLE IF NOT EXISTS artists (\
+                id   INTEGER PRIMARY KEY,\
+                name TEXT NOT NULL UNIQUE COLLATE NOCASE\
+            );\
+\
+            CREATE TABLE IF NOT EXISTS song_artists (\
+                song_id   INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE,\
+                artist_id INTEGER NOT NULL REFERENCES artists(id) ON DELETE CASCADE,\
+                position  INTEGER NOT NULL DEFAULT 0,\
+                PRIMARY KEY (song_id, artist_id)\
+            );\
+\
+            CREATE TABLE IF NOT EXISTS genres (\
+                id   INTEGER PRIMARY KEY,\
+                name TEXT NOT NULL UNIQUE COLLATE NOCASE\
+            );\
+\
+            CREATE TABLE IF NOT EXISTS song_genres (\
+                song_id  INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE,\
+                genre_id INTEGER NOT NULL REFERENCES genres(id) ON DELETE CASCADE,\
+                position INTEGER NOT NULL DEFAULT 0\
+            );\
+\
+            CREATE INDEX IF NOT EXISTS idx_songs_album ON songs(album_id);\
+            CREATE INDEX IF NOT EXISTS idx_song_artists_artist ON song_artists(artist_id);\
+            CREATE INDEX IF NOT EXISTS idx_song_genres_genre ON song_genres(genre_id);\
+",
         )
     }
 
@@ -124,79 +120,315 @@ impl Database {
     /// scanning: instead of one transaction (and fsync) per song, thousands of
     /// songs are committed together. Returns the song ids in the same order.
     pub fn upsert_songs(&self, songs: &[Song]) -> rusqlite::Result<Vec<i64>> {
-        let tx = self.conn.unchecked_transaction()?;
-        let mut ids = Vec::with_capacity(songs.len());
-        for song in songs {
-            let id = Self::upsert_one_in_tx(&tx, song)?;
-            ids.push(id);
+        if songs.is_empty() {
+            return Ok(Vec::new());
         }
+
+        let tx = self.conn.unchecked_transaction()?;
+
+        // 1. Upsert all albums first so we can embed each song's album_id in the
+        // songs INSERT below (avoids one UPDATE per song afterwards).
+        let mut album_sql = String::from("INSERT INTO albums (name, artist, year)\nVALUES ");
+        let mut album_params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+        let mut album_id_map: HashMap<(String, String), i64> =
+            HashMap::with_capacity(songs.len());
+        for (i, song) in songs.iter().enumerate() {
+            if i > 0 {
+                album_sql.push_str(",\n");
+            }
+            let artist = song
+                .album_artist
+                .clone()
+                .or_else(|| song.artists.first().cloned())
+                .unwrap_or_else(|| "Unknown".to_string());
+            album_sql.push_str(&format!("(?{},?{},?{})", i * 3 + 1, i * 3 + 2, i * 3 + 3));
+            album_params.push(Box::new(song.album.clone()));
+            album_params.push(Box::new(artist.clone()));
+            album_params.push(Box::new(song.year));
+        }
+        album_sql.push_str(
+            " ON CONFLICT(name COLLATE NOCASE, artist COLLATE NOCASE) DO UPDATE SET year=excluded.year\n\
+             RETURNING id, name, artist",
+        );
+        {
+            let mut album_stmt = tx.prepare(&album_sql)?;
+            let album_rows = album_stmt.query_map(
+                album_params
+                    .iter()
+                    .map(|b| b.as_ref())
+                    .collect::<Vec<_>>()
+                    .as_slice(),
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                },
+            )?;
+            for row in album_rows {
+                let (id, name, artist) = row?;
+                album_id_map.insert((name, artist), id);
+            }
+        }
+
+        // 2. Insert all songs in a single multi-VALUES statement, now carrying
+        // the resolved album_id directly (no per-song UPDATE needed later).
+        let mut song_sql = String::from(
+            "INSERT INTO songs (path, title, track_number, disc_number, year, size,\n\
+                                 duration_ms, date_added, date_modified, album, album_artist,\n\
+                                 album_id, extension, has_cover)\n\
+             VALUES ",
+        );
+        let mut song_params: Vec<Box<dyn rusqlite::ToSql>> =
+            Vec::with_capacity(songs.len() * 14);
+        for (i, song) in songs.iter().enumerate() {
+            if i > 0 {
+                song_sql.push_str(",\n");
+            }
+            let artist = song
+                .album_artist
+                .clone()
+                .or_else(|| song.artists.first().cloned())
+                .unwrap_or_else(|| "Unknown".to_string());
+            let album_id = album_id_map[&(song.album.clone(), artist)];
+            song_sql.push_str(&format!(
+                "(?{},?{},?{},?{},?{},?{},?{},?{},?{},?{},?{},?{},?{},?{})",
+                i * 14 + 1,
+                i * 14 + 2,
+                i * 14 + 3,
+                i * 14 + 4,
+                i * 14 + 5,
+                i * 14 + 6,
+                i * 14 + 7,
+                i * 14 + 8,
+                i * 14 + 9,
+                i * 14 + 10,
+                i * 14 + 11,
+                i * 14 + 12,
+                i * 14 + 13,
+                i * 14 + 14,
+            ));
+            song_params.push(Box::new(song.path.to_string_lossy().into_owned()));
+            song_params.push(Box::new(song.title.clone()));
+            song_params.push(Box::new(song.track_number));
+            song_params.push(Box::new(song.disc_number));
+            song_params.push(Box::new(song.year));
+            song_params.push(Box::new(song.size as i64));
+            song_params.push(Box::new(song.duration_ms as i64));
+            song_params.push(Box::new(song.date_added));
+            song_params.push(Box::new(song.date_modified));
+            song_params.push(Box::new(song.album.clone()));
+            song_params.push(Box::new(song.album_artist.clone()));
+            song_params.push(Box::new(album_id));
+            song_params.push(Box::new(song.extension.clone()));
+            song_params.push(Box::new(song.has_cover as i64));
+        }
+        song_sql.push_str(
+            " ON CONFLICT(path) DO UPDATE SET\n\
+             title=excluded.title, track_number=excluded.track_number,\n\
+             disc_number=excluded.disc_number, year=excluded.year, size=excluded.size,\n\
+             duration_ms=excluded.duration_ms, date_modified=excluded.date_modified,\n\
+             album=excluded.album, album_artist=excluded.album_artist,\n\
+             album_id=excluded.album_id, extension=excluded.extension, has_cover=excluded.has_cover\n\
+             RETURNING id",
+        );
+        let mut ids: Vec<i64> = Vec::with_capacity(songs.len());
+        {
+            let params_slice: Vec<&dyn rusqlite::ToSql> =
+                song_params.iter().map(|b| b.as_ref()).collect();
+            let mut song_stmt = tx.prepare(&song_sql)?;
+            let song_rows = song_stmt.query_map(
+                params_slice.as_slice(),
+                |row| row.get::<_, i64>(0),
+            )?;
+            for row in song_rows {
+                ids.push(row?);
+            }
+        }
+
+        // 3. Upsert all distinct artists in a single statement, then resolve
+        // any names that already existed (COLLATE NOCASE may collapse variants
+        // such as "Rock"/"rock" into one row, which RETURNING skips).
+        let mut artist_sql = String::from("INSERT INTO artists (name)\nVALUES ");
+        let mut artist_params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+        let mut artist_id_map: HashMap<String, i64> = HashMap::new();
+        let mut seen_artists: HashSet<String> = HashSet::new();
+        let mut artist_counter = 1;
+        for song in songs.iter() {
+            for artist in song.artists.iter() {
+                if !seen_artists.insert(artist.clone()) {
+                    continue;
+                }
+                if artist_counter > 1 {
+                    artist_sql.push_str(",\n");
+                }
+                artist_sql.push_str(&format!("(?{})", artist_counter));
+                artist_counter += 1;
+                artist_params.push(Box::new(artist.clone()));
+            }
+        }
+        if !artist_params.is_empty() {
+            artist_sql.push_str(" ON CONFLICT(name) DO NOTHING RETURNING id, name");
+            {
+                let mut artist_stmt = tx.prepare(&artist_sql)?;
+                let artist_rows = artist_stmt.query_map(
+                    artist_params
+                        .iter()
+                        .map(|b| b.as_ref())
+                        .collect::<Vec<_>>()
+                        .as_slice(),
+                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+                )?;
+                for row in artist_rows {
+                    let (id, name) = row?;
+                    artist_id_map.insert(name, id);
+                }
+            }
+        }
+        for name in seen_artists.iter() {
+            if artist_id_map.contains_key(name) {
+                continue;
+            }
+            let id: i64 = tx.query_row(
+                "SELECT id FROM artists WHERE name = ?1 COLLATE NOCASE",
+                params![name],
+                |r| r.get(0),
+            )?;
+            artist_id_map.insert(name.clone(), id);
+        }
+
+        // 3c. Upsert all distinct genres in a single statement, then resolve
+        // any names that already existed (same COLLATE NOCASE collapsing as artists).
+        let mut genre_sql = String::from("INSERT INTO genres (name)\nVALUES ");
+        let mut genre_params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+        let mut genre_id_map: HashMap<String, i64> = HashMap::new();
+        let mut seen_genres: HashSet<String> = HashSet::new();
+        let mut genre_counter = 1;
+        for song in songs.iter() {
+            for genre in song.genres.iter() {
+                if !seen_genres.insert(genre.clone()) {
+                    continue;
+                }
+                if genre_counter > 1 {
+                    genre_sql.push_str(",\n");
+                }
+                genre_sql.push_str(&format!("(?{})", genre_counter));
+                genre_counter += 1;
+                genre_params.push(Box::new(genre.clone()));
+            }
+        }
+        if !genre_params.is_empty() {
+            genre_sql.push_str(" ON CONFLICT(name) DO NOTHING RETURNING id, name");
+            {
+                let mut genre_stmt = tx.prepare(&genre_sql)?;
+                let genre_rows = genre_stmt.query_map(
+                    genre_params
+                        .iter()
+                        .map(|b| b.as_ref())
+                        .collect::<Vec<_>>()
+                        .as_slice(),
+                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+                )?;
+                for row in genre_rows {
+                    let (id, name) = row?;
+                    genre_id_map.insert(name, id);
+                }
+            }
+        }
+        for name in seen_genres.iter() {
+            if genre_id_map.contains_key(name) {
+                continue;
+            }
+            let id: i64 = tx.query_row(
+                "SELECT id FROM genres WHERE name = ?1 COLLATE NOCASE",
+                params![name],
+                |r| r.get(0),
+            )?;
+            genre_id_map.insert(name.clone(), id);
+        }
+
+        // 5. Delete all song_artist relations for affected songs in one statement.
+        let song_id_placeholders: String = ids
+            .iter()
+            .map(|_| "?".to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        tx.execute(
+            &format!("DELETE FROM song_artists WHERE song_id IN ({})", song_id_placeholders),
+            ids.iter().map(|id| id as &dyn rusqlite::ToSql).collect::<Vec<_>>().as_slice(),
+        )?;
+
+        // 6. Insert all song_artist relations in one statement.
+        let mut artist_relation_sql =
+            String::from("INSERT INTO song_artists (song_id, artist_id, position)\nVALUES ");
+        let mut artist_relation_params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+        let mut rel_counter = 1;
+        for (i, song) in songs.iter().enumerate() {
+            let song_id = ids[i];
+            for (pos, artist) in song.artists.iter().enumerate() {
+                if i > 0 || pos > 0 {
+                    artist_relation_sql.push_str(",\n");
+                }
+                let artist_id = *artist_id_map.get(artist).unwrap();
+                artist_relation_sql.push_str(&format!(
+                    "(?{},?{},?{})",
+                    rel_counter,
+                    rel_counter + 1,
+                    rel_counter + 2
+                ));
+                rel_counter += 3;
+                artist_relation_params.push(Box::new(song_id));
+                artist_relation_params.push(Box::new(artist_id));
+                artist_relation_params.push(Box::new(pos as i64));
+            }
+        }
+        if !artist_relation_params.is_empty() {
+            tx.execute(
+                &artist_relation_sql,
+                artist_relation_params.iter().map(|b| b.as_ref()).collect::<Vec<_>>().as_slice(),
+            )?;
+        }
+
+        // 7. Delete all song_genres for affected songs in one statement.
+        tx.execute(
+            &format!("DELETE FROM song_genres WHERE song_id IN ({})", song_id_placeholders),
+            ids.iter().map(|id| id as &dyn rusqlite::ToSql).collect::<Vec<_>>().as_slice(),
+        )?;
+
+        // 8. Insert all song_genre relations in one statement.
+        let mut genre_relation_sql =
+            String::from("INSERT INTO song_genres (song_id, genre_id, position)\nVALUES ");
+        let mut genre_relation_params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+        let mut genre_counter = 1;
+        for (i, song) in songs.iter().enumerate() {
+            let song_id = ids[i];
+            for (pos, genre) in song.genres.iter().enumerate() {
+                if i > 0 || pos > 0 {
+                    genre_relation_sql.push_str(",\n");
+                }
+                let genre_id = *genre_id_map.get(genre).unwrap();
+                genre_relation_sql.push_str(&format!(
+                    "(?{},?{},?{})",
+                    genre_counter,
+                    genre_counter + 1,
+                    genre_counter + 2
+                ));
+                genre_counter += 3;
+                genre_relation_params.push(Box::new(song_id));
+                genre_relation_params.push(Box::new(genre_id));
+                genre_relation_params.push(Box::new(pos as i64));
+            }
+        }
+        if !genre_relation_params.is_empty() {
+            tx.execute(
+                &genre_relation_sql,
+                genre_relation_params.iter().map(|b| b.as_ref()).collect::<Vec<_>>().as_slice(),
+            )?;
+        }
+
         tx.commit()?;
         Ok(ids)
-    }
-
-    /// Core upsert logic that runs inside an already-open transaction.
-    /// Resolves the song id by path (not last_insert_rowid) so ON CONFLICT
-    /// updates attach relations to the correct row.
-    fn upsert_one_in_tx(tx: &Connection, song: &Song) -> rusqlite::Result<i64> {
-        tx.execute(
-            "INSERT INTO songs (path, title, track_number, disc_number, year, size,
-                                duration_ms, date_added, date_modified, album, album_artist,
-                                album_id, extension, has_cover)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
-             ON CONFLICT(path) DO UPDATE SET
-                title=excluded.title, track_number=excluded.track_number,
-                disc_number=excluded.disc_number, year=excluded.year, size=excluded.size,
-                duration_ms=excluded.duration_ms, date_modified=excluded.date_modified,
-                album=excluded.album, album_artist=excluded.album_artist,
-                extension=excluded.extension, has_cover=excluded.has_cover",
-            params![
-                song.path.to_string_lossy(),
-                song.title,
-                song.track_number,
-                song.disc_number,
-                song.year,
-                song.size as i64,
-                song.duration_ms as i64,
-                song.date_added,
-                song.date_modified,
-                song.album,
-                song.album_artist,
-                song.album_id,
-                song.extension,
-                song.has_cover as i64,
-            ],
-        )?;
-        // Always resolve the id by path: after an ON CONFLICT DO UPDATE,
-        // last_insert_rowid() is stale (it refers to a previous INSERT on this
-        // connection), which would attach relations to the wrong song.
-        let id: i64 = tx.query_row(
-            "SELECT id FROM songs WHERE path = ?1",
-            params![song.path.to_string_lossy()],
-            |r| r.get(0),
-        )?;
-
-        let album_id = Self::upsert_album(tx, song)?;
-        tx.execute("UPDATE songs SET album_id = ?1 WHERE id = ?2", params![album_id, id])?;
-
-        tx.execute("DELETE FROM song_artists WHERE song_id = ?1", params![id])?;
-        for (pos, artist) in song.artists.iter().enumerate() {
-            let artist_id = Self::upsert_named(tx, "artists", artist)?;
-            tx.execute(
-                "INSERT OR IGNORE INTO song_artists (song_id, artist_id, position) VALUES (?1,?2,?3)",
-                params![id, artist_id, pos as i64],
-            )?;
-        }
-
-        tx.execute("DELETE FROM song_genres WHERE song_id = ?1", params![id])?;
-        for (pos, genre) in song.genres.iter().enumerate() {
-            let genre_id = Self::upsert_named(tx, "genres", genre)?;
-            tx.execute(
-                "INSERT OR IGNORE INTO song_genres (song_id, genre_id, position) VALUES (?1,?2,?3)",
-                params![id, genre_id, pos as i64],
-            )?;
-        }
-
-        Ok(id)
     }
 
     /// Remove a single song. Cascades are handled by foreign keys; call
@@ -215,44 +447,9 @@ impl Database {
         Ok(())
     }
 
-    fn upsert_album(tx: &Connection, song: &Song) -> rusqlite::Result<i64> {
-        let artist = song
-            .album_artist
-            .clone()
-            .or_else(|| song.artists.first().cloned())
-            .unwrap_or_else(|| "Unknown".to_string());
-        tx.query_row(
-            "INSERT INTO albums (name, artist, year) VALUES (?1,?2,?3)
-             ON CONFLICT(name COLLATE NOCASE, artist COLLATE NOCASE) DO UPDATE SET year=excluded.year
-             RETURNING id",
-            params![song.album, artist, song.year],
-            |r| r.get(0),
-        )
-    }
-
-    fn upsert_named(tx: &Connection, table: &str, name: &str) -> rusqlite::Result<i64> {
-        // Table name is always a compile-time constant at call sites.
-        tx.query_row(
-            &format!(
-                "INSERT INTO {table} (name) VALUES (?1) ON CONFLICT(name) DO NOTHING RETURNING id"
-            ),
-            params![name],
-            |r| r.get(0),
-        ).or_else(|_| {
-            // The row already existed: fetch its id.
-            tx.query_row(
-                &format!("SELECT id FROM {table} WHERE name = ?1 COLLATE NOCASE"),
-                params![name],
-                |r| r.get(0),
-            )
-        })
-    }
-
     /// All stored (path, size, mtime) triples for incremental scanning.
     pub fn scan_index(&self) -> rusqlite::Result<Vec<(i64, String, i64, i64)>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, path, size, date_modified FROM songs",
-        )?;
+        let mut stmt = self.conn.prepare("SELECT id, path, size, date_modified FROM songs")?;
         let rows = stmt.query_map([], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
@@ -267,8 +464,8 @@ impl Database {
     /// Orphaned artist/genre/album rows left after song deletions.
     pub fn prune_orphans(&self) -> rusqlite::Result<()> {
         self.conn.execute_batch(
-            "DELETE FROM artists WHERE id NOT IN (SELECT artist_id FROM song_artists);
-             DELETE FROM genres WHERE id NOT IN (SELECT genre_id FROM song_genres);
+            "DELETE FROM artists WHERE id NOT IN (SELECT artist_id FROM song_artists);\
+             DELETE FROM genres WHERE id NOT IN (SELECT genre_id FROM song_genres);\
              DELETE FROM albums WHERE id NOT IN (SELECT album_id FROM songs WHERE album_id IS NOT NULL);",
         )
     }
@@ -308,10 +505,7 @@ impl Database {
     fn load_relations(&self, songs: &mut [Song]) -> rusqlite::Result<()> {
         const CHUNK: usize = 900; // stay below SQLite's variable limit
         for chunk in songs.chunks_mut(CHUNK) {
-            let ids: Vec<String> = chunk
-                .iter()
-                .map(|s| s.id.to_string())
-                .collect();
+            let ids: Vec<String> = chunk.iter().map(|s| s.id.to_string()).collect();
             let placeholders = ids.join(",");
 
             let mut artists: std::collections::HashMap<i64, Vec<String>> =
@@ -319,7 +513,7 @@ impl Database {
             let mut stmt = self.conn.prepare(&format!(
                 "SELECT sa.song_id, a.name FROM song_artists sa \
                  JOIN artists a ON a.id = sa.artist_id \
-                 WHERE sa.song_id IN ({placeholders}) ORDER BY sa.song_id, sa.position"
+                 WHERE sa.song_id IN ({placeholders}) ORDER BY sa.song_id, sa.position",
             ))?;
             let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
             for row in rows {
@@ -331,7 +525,7 @@ impl Database {
             let mut stmt = self.conn.prepare(&format!(
                 "SELECT sg.song_id, g.name FROM song_genres sg \
                  JOIN genres g ON g.id = sg.genre_id \
-                 WHERE sg.song_id IN ({placeholders}) ORDER BY sg.song_id, sg.position"
+                 WHERE sg.song_id IN ({placeholders}) ORDER BY sg.song_id, sg.position",
             ))?;
             let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
             for row in rows {
@@ -398,12 +592,9 @@ impl Database {
             )?;
             // Restore the requested order within this chunk.
             songs.sort_by_key(|s| {
-                chunk
-                    .iter()
-                    .position(|id| *id == s.id)
-                    .unwrap_or(usize::MAX)
+                chunk.iter().position(|id| *id == s.id).unwrap_or(usize::MAX)
             });
-            out.append(&mut songs);
+            out.extend(songs);
         }
         Ok(out)
     }
@@ -459,10 +650,10 @@ impl Database {
 
     pub fn albums(&self) -> rusqlite::Result<Vec<Album>> {
         let mut stmt = self.conn.prepare(
-            "SELECT al.id, al.name, al.artist, al.year, COUNT(s.id),
-                    MAX(CASE WHEN s.has_cover != 0 THEN 1 ELSE 0 END),
-                    MIN(s.path)
-             FROM albums al LEFT JOIN songs s ON s.album_id = al.id
+            "SELECT al.id, al.name, al.artist, al.year, COUNT(s.id),\n\
+                    MAX(CASE WHEN s.has_cover != 0 THEN 1 ELSE 0 END),\n\
+                    MIN(s.path)\n\
+             FROM albums al LEFT JOIN songs s ON s.album_id = al.id\n\
              GROUP BY al.id ORDER BY al.name COLLATE NOCASE",
         )?;
         let rows = stmt.query_map([], |r| {
@@ -480,24 +671,40 @@ impl Database {
     }
 
     pub fn artists(&self) -> rusqlite::Result<Vec<Artist>> {
-        self.artists_with_min_songs(0)
+        let mut stmt = self.conn.prepare(
+            "SELECT a.id, a.name, COUNT(DISTINCT sa.song_id),\
+                    COUNT(DISTINCT s.album_id)\n\
+             FROM artists a\n\
+             JOIN song_artists sa ON sa.artist_id = a.id\n\
+             JOIN songs s ON s.id = sa.song_id\n\
+             GROUP BY a.id ORDER BY a.name COLLATE NOCASE",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(Artist {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                song_count: r.get::<_, i64>(2)? as usize,
+                album_count: r.get::<_, i64>(3)? as usize,
+            })
+        })?;
+        rows.collect()
     }
 
-    /// Artists that have at least `min_count` indexed songs, with song and
-    /// album counts computed in SQL. Replaces loading every song and grouping
-    /// client-side (O(n) memory) — now O(1) memory regardless of library size.
+    /// Artists credited on at least `min_count` songs, computed entirely in SQL
+    /// (song_count / album_count included). Avoids loading every song just to
+    /// list artists.
     pub fn artists_with_min_songs(&self, min_count: i64) -> rusqlite::Result<Vec<Artist>> {
         let mut stmt = self.conn.prepare(
-            "SELECT a.id, a.name, COUNT(DISTINCT sa.song_id),
-                    COUNT(DISTINCT s.album_id)
-             FROM artists a
-             JOIN song_artists sa ON sa.artist_id = a.id
-             JOIN songs s ON s.id = sa.song_id
-             GROUP BY a.id
-             HAVING COUNT(DISTINCT sa.song_id) >= ?1
-             ORDER BY a.name COLLATE NOCASE",
+            "SELECT a.id, a.name, COUNT(DISTINCT sa.song_id),\
+                    COUNT(DISTINCT s.album_id)\n\
+                 FROM artists a\n\
+                 JOIN song_artists sa ON sa.artist_id = a.id\n\
+                 JOIN songs s ON s.id = sa.song_id\n\
+                 GROUP BY a.id\n\
+                 HAVING COUNT(DISTINCT sa.song_id) >= ?1\n\
+                 ORDER BY a.name COLLATE NOCASE",
         )?;
-        let rows = stmt.query_map([&min_count], |r| {
+        let rows = stmt.query_map(params![min_count], |r| {
             Ok(Artist {
                 id: r.get(0)?,
                 name: r.get(1)?,
@@ -510,8 +717,8 @@ impl Database {
 
     pub fn genres(&self) -> rusqlite::Result<Vec<Genre>> {
         let mut stmt = self.conn.prepare(
-            "SELECT g.id, g.name, COUNT(sg.song_id)
-             FROM genres g JOIN song_genres sg ON sg.genre_id = g.id
+            "SELECT g.id, g.name, COUNT(sg.song_id)\n\
+             FROM genres g JOIN song_genres sg ON sg.genre_id = g.id\n\
              GROUP BY g.id ORDER BY g.name COLLATE NOCASE",
         )?;
         let rows = stmt.query_map([], |r| {
@@ -525,11 +732,10 @@ impl Database {
     }
 
     pub fn song_count(&self) -> rusqlite::Result<i64> {
-        self.conn
-            .query_row("SELECT COUNT(*) FROM songs", [], |r| r.get(0))
+        self.conn.query_row("SELECT COUNT(*) FROM songs", [], |r| r.get(0))
     }
 
-    /// Look up a optional single value helper used by JNI layer.
+    /// Look up an optional single value helper used by JNI layer.
     pub fn artist_name_by_id(&self, id: i64) -> rusqlite::Result<Option<String>> {
         self.conn
             .query_row("SELECT name FROM artists WHERE id = ?1", params![id], |r| {

@@ -62,14 +62,12 @@ fun CharSequence.sanitize(): String {
         .replace("&", "_")
 }
 
-fun String.capitalize(): String {
-    return this.split(" ")
-        .joinToString(" ") { word ->
-            word.lowercase().replaceFirstChar { char ->
-                if (char.isLowerCase()) char.titlecase() else char.toString()
-            }
+fun String.capitalize(): String =
+    split(" ").joinToString(" ") { word ->
+        word.lowercase().replaceFirstChar { char ->
+            if (char.isLowerCase()) char.titlecase() else char.toString()
         }
-}
+    }
 
 fun Char.isArabic(): Boolean {
     val unicodeBlock = Character.UnicodeBlock.of(this) ?: return false
@@ -80,22 +78,9 @@ fun String.isRtl(): Boolean {
     return any { it.isArabic() }
 }
 
-fun buildInfoString(vararg parts: Any?, delimiter: String = DEFAULT_INFO_DELIMITER): String {
-    val sb = StringBuilder()
-    if (parts.isNotEmpty()) {
-        for (part in parts) {
-            val str = part?.toString()
-            if (str.isNullOrEmpty()) {
-                continue
-            }
-            if (sb.isNotEmpty()) {
-                sb.append(delimiter)
-            }
-            sb.append(str)
-        }
-    }
-    return sb.toString()
-}
+fun buildInfoString(vararg parts: Any?, delimiter: String = DEFAULT_INFO_DELIMITER): String =
+    parts.mapNotNull { it?.toString()?.takeIf { it.isNotEmpty() } }
+        .joinToString(delimiter)
 
 inline fun <reified T : Enum<T>> String.toEnum() =
     enumValues<T>().firstOrNull { it.name.equals(this, ignoreCase = true) }

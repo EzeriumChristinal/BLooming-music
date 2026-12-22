@@ -212,18 +212,14 @@ class PlaybackService :
         get() = player.isPlaying
 
     private val shuffleCommand: CommandButton
-        get() = if (player.shuffleModeEnabled) {
-            customCommands[1]
-        } else {
-            customCommands[0]
-        }
+        get() = customCommands[if (player.shuffleModeEnabled) 1 else 0]
 
     private val repeatCommand: CommandButton
-        get() = when (player.repeatMode) {
-            Player.REPEAT_MODE_ALL -> customCommands[3]
-            Player.REPEAT_MODE_ONE -> customCommands[4]
-            else -> customCommands[2]
-        }
+        get() = customCommands[when (player.repeatMode) {
+            Player.REPEAT_MODE_ALL -> 3
+            Player.REPEAT_MODE_ONE -> 4
+            else -> 2
+        }]
 
     private val pauseOnZeroVolume: Boolean
         get() = preferences.getBoolean(PAUSE_ON_ZERO_VOLUME, false)
@@ -1073,16 +1069,18 @@ class PlaybackService :
         }
     }
 
-    private fun createSessionActivityIntent(): PendingIntent {
-        val intent = Intent(this, MainActivity::class.java)
-            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    }
+        private fun createSessionActivityIntent(): PendingIntent =
+        PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
     private fun createNotificationChannel() {
-        var notificationChannel = nm.getNotificationChannel(CHANNEL_ID)
+        val notificationChannel = nm.getNotificationChannel(CHANNEL_ID)
         if (notificationChannel == null) {
-            notificationChannel = NotificationChannel(
+            NotificationChannel(
                 CHANNEL_ID,
                 getString(R.string.playing_notification_name),
                 NotificationManager.IMPORTANCE_LOW
@@ -1091,8 +1089,7 @@ class PlaybackService :
                 if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.O_MR1) {
                     setShowBadge(false)
                 }
-            }
-            nm.createNotificationChannel(notificationChannel)
+            }.also { nm.createNotificationChannel(it) }
         }
     }
 
@@ -1233,36 +1230,32 @@ class PlaybackService :
         addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
         addAction(BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED)
     }
-    private val bluetoothReceiver: BroadcastReceiver = object : BroadcastReceiver() {
+    private val bluetoothReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent?) {
             Log.d("PlaybackService", "received bluetooth action: intent=$intent")
             when (intent?.action) {
                 BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> {
                     val state = intent.getIntExtra(BluetoothA2dp.EXTRA_STATE, -1)
                     val previousState = intent.getIntExtra(BluetoothA2dp.EXTRA_PREVIOUS_STATE, -1)
-                    if (state == BluetoothA2dp.STATE_CONNECTED) {
-                        if (Preferences.isResumeOnConnect(bluetooth = true)) {
-                            player.play()
-                        }
+                    if (state == BluetoothA2dp.STATE_CONNECTED &&
+                        Preferences.isResumeOnConnect(bluetooth = true)) {
+                        player.play()
                     } else if (state == BluetoothA2dp.STATE_DISCONNECTED &&
-                        previousState == BluetoothA2dp.STATE_CONNECTED) {
-                        if (Preferences.isPauseOnDisconnect(bluetooth = true)) {
-                            player.pause()
-                        }
+                        previousState == BluetoothA2dp.STATE_CONNECTED &&
+                        Preferences.isPauseOnDisconnect(bluetooth = true)) {
+                        player.pause()
                     }
                 }
                 BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED -> {
                     val state = intent.getIntExtra(BluetoothHeadset.EXTRA_STATE, -1)
                     val previousState = intent.getIntExtra(BluetoothHeadset.EXTRA_PREVIOUS_STATE, -1)
-                    if (state == BluetoothHeadset.STATE_CONNECTED) {
-                        if (Preferences.isResumeOnConnect(bluetooth = true)) {
-                            player.play()
-                        }
+                    if (state == BluetoothHeadset.STATE_CONNECTED &&
+                        Preferences.isResumeOnConnect(bluetooth = true)) {
+                        player.play()
                     } else if (state == BluetoothHeadset.STATE_DISCONNECTED &&
-                        previousState == BluetoothHeadset.STATE_CONNECTED) {
-                        if (Preferences.isPauseOnDisconnect(bluetooth = true)) {
-                            player.pause()
-                        }
+                        previousState == BluetoothHeadset.STATE_CONNECTED &&
+                        Preferences.isPauseOnDisconnect(bluetooth = true)) {
+                        player.pause()
                     }
                 }
             }
@@ -1276,16 +1269,10 @@ class PlaybackService :
         override fun onReceive(context: Context, intent: Intent) {
             if (Intent.ACTION_HEADSET_PLUG == intent.action && !isInitialStickyBroadcast) {
                 when (intent.getIntExtra("state", -1)) {
-                    0 -> if (Preferences.isPauseOnDisconnect(false)) {
-                        player.pause()
-                    }
-                    // Check whether the current song is empty which means the playing queue hasn't restored yet
+                    0 -> if (Preferences.isPauseOnDisconnect(false)) player.pause()
                     1 -> if (Preferences.isResumeOnConnect(false)) {
-                        if (player.currentMediaItem != null) {
-                            player.play()
-                        } else {
-                            receivedHeadsetConnected = true
-                        }
+                        if (player.currentMediaItem != null) player.play()
+                        else receivedHeadsetConnected = true
                     }
                 }
             }

@@ -49,14 +49,12 @@ fun DialogFragment.requireAlertDialog() = requireNotNull(getAlertDialog()) {
 }
 
 fun AlertDialog.Builder.create(onShow: (AlertDialog) -> Unit) =
-    create().onShow(onShow)
+    create().also(onShow)
 
 fun AlertDialog.Builder.show(onShow: (AlertDialog) -> Unit) =
-    show().onShow(onShow)
+    show().also(onShow)
 
-fun AlertDialog.onShow(onShow: (AlertDialog) -> Unit) = apply {
-    setOnShowListener { onShow(this) }
-}
+fun AlertDialog.onShow(onShow: (AlertDialog) -> Unit) = apply { setOnShowListener { onShow(this) } }
 
 fun Fragment.isLandscape() = resources.isLandscape
 
@@ -92,14 +90,12 @@ fun Fragment.showToast(text: String?, duration: Int = Toast.LENGTH_SHORT) = cont
 
 @Suppress("DEPRECATION")
 inline fun <reified T : Any> Fragment.extra(key: String, default: T? = null) = lazy {
-    val value = arguments?.get(key)
-    value as? T ?: default
+    arguments?.get(key) as? T ?: default
 }
 
 @Suppress("DEPRECATION")
 inline fun <reified T : Any> Fragment.extraNotNull(key: String, default: T? = null) = lazy {
-    val value = arguments?.get(key)
-    requireNotNull(value as? T ?: default) { key }
+    requireNotNull(arguments?.get(key) as? T ?: default) { key }
 }
 
 fun NavHostFragment.currentFragment(): Fragment? =
@@ -111,13 +107,11 @@ fun FragmentActivity.currentFragment(navHostId: Int): Fragment? {
 }
 
 @Suppress("UNCHECKED_CAST")
-fun <T : Fragment> FragmentActivity.whichFragment(@IdRes id: Int): T {
-    return supportFragmentManager.findFragmentById(id) as T
-}
+fun <T : Fragment> FragmentActivity.whichFragment(@IdRes id: Int): T =
+    supportFragmentManager.findFragmentById(id) as T
 
-fun Fragment.currentFragment(navHostId: Int): Fragment? {
-    return activity?.currentFragment(navHostId)
-}
+fun Fragment.currentFragment(navHostId: Int): Fragment? =
+    activity?.currentFragment(navHostId)
 
 @Suppress("UNCHECKED_CAST")
 fun <T : Fragment> Fragment.whichFragment(@IdRes id: Int): T {

@@ -123,11 +123,8 @@ fun Context.webSearch(vararg keys: String?) {
 fun Context.isPowerSaveMode(): Boolean = getSystemService<PowerManager>()?.isPowerSaveMode == true
 
 fun Context.onUI(action: () -> Unit) {
-    if (this is Activity) {
-        runOnUiThread { action() }
-    } else {
-        Handler(Looper.getMainLooper()).post(action)
-    }
+    if (this is Activity) runOnUiThread { action() }
+    else Handler(Looper.getMainLooper()).post(action)
 }
 
 fun Context.showToast(textId: Int, duration: Int = Toast.LENGTH_SHORT) {
@@ -138,14 +135,9 @@ fun Context.showToast(textId: Int, duration: Int = Toast.LENGTH_SHORT) {
 }
 
 fun Context.showToast(text: String?, duration: Int = Toast.LENGTH_SHORT) {
-    if (text.isNullOrEmpty())
-        return
-
-    if (Looper.myLooper() != Looper.getMainLooper()) {
-        onUI { Toast.makeText(applicationContext, text, duration).show() }
-    } else {
-        Toast.makeText(applicationContext, text, duration).show()
-    }
+    if (text.isNullOrEmpty()) return
+    if (Looper.myLooper() != Looper.getMainLooper()) onUI { Toast.makeText(applicationContext, text, duration).show() }
+    else Toast.makeText(applicationContext, text, duration).show()
 }
 
 fun Context.readStringFromAsset(assetName: String): String? =
@@ -166,14 +158,9 @@ fun Context.getNavigationBarHeight(): Int {
     return result
 }
 
-fun Context.plurals(@PluralsRes resId: Int, quantity: Int): String {
-    return try {
-        resources.getQuantityString(resId, quantity, quantity)
-    } catch (e: Resources.NotFoundException) {
-        e.printStackTrace()
-        quantity.toString()
-    }
-}
+fun Context.plurals(@PluralsRes resId: Int, quantity: Int): String =
+    runCatching { resources.getQuantityString(resId, quantity, quantity) }
+        .getOrElse { quantity.toString() }
 
 /**
  * Try to resolve the given color attribute against *this* [Context]'s theme.

@@ -28,6 +28,11 @@ import com.google.android.material.card.MaterialCardView
 import com.mardous.booming.coil.placeholderDrawableRes
 import com.mardous.booming.core.model.PaletteColor
 import com.mardous.booming.core.palette.PaletteProcessor
+import com.mardous.booming.data.model.Album
+import com.mardous.booming.data.model.Artist
+import com.mardous.booming.data.model.Genre
+import com.mardous.booming.data.model.ReleaseYear
+import com.mardous.booming.data.model.Song
 import com.mardous.booming.extensions.resources.getPrimaryTextColor
 import com.mardous.booming.extensions.resources.isColorLight
 import com.mardous.booming.extensions.resources.toColorStateList
@@ -37,6 +42,34 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Palette color cache keyed by image identity.
+ *
+ * Extracting palette colors (getPixels + Celebi quantization + Palette
+ * generation) is CPU-heavy. Doing it on every `onBindViewHolder` while
+ * scrolling a huge library queues frames and makes the UI feel unresponsive.
+ * This cache stores the extracted `PaletteColor` per image so that:
+ * - First bind of an image: load async, extract palette once, cache the color.
+ * - Subsequent binds: apply the cached color synchronously — no extraction,
+ *   no frame queue, instant placeholder-free color.
+ */
+private val paletteColorCache = ConcurrentHashMap<String, PaletteColor>()
+
+/// Derive a stable cache key from the bind data so the same cover/artist
+/// image reuses its cached palette instead of being re-extracted.
+private fun paletteCacheKey(data: Any?): String? = when (data) {
+    is Song -> "song|${data.albumId}|${data.rawDateModified}"
+    is Album -> {
+        val firstSong = data.safeGetFirstSong()
+        "album|${data.id}|${firstSong.rawDateModified}"
+    }
+    is Artist -> "artist|${data.id}"
+    is Genre -> "genre|${data.id}"
+    is ReleaseYear -> "year|${data.year}"
+    else -> null
+}
 
 private fun MediaEntryViewHolder.setColor(color: PaletteColor) {
     if (paletteColorContainer == null) return
@@ -60,16 +93,26 @@ fun MediaEntryViewHolder.loadPaletteImage(
     data: Any?,
     placeholderRes: Int,
     builder: ImageRequest.Builder.() -> Unit = {}
-) =
+) {
+    val cacheKey = paletteCacheKey(data)
+    val cachedColor = cacheKey?.let { paletteColorCache[it] }
+
+    // Apply cached color synchronously so scrolling never waits on palette
+    // extraction for an image we've already processed.
+    if (cachedColor != null) setColor(cachedColor)
+
     image?.load(data) {
         placeholderDrawableRes(itemView.context, placeholderRes)
         builder()
         listener(
-            onError = { request, result ->
-                setColor(PaletteColor.errorColor(itemView.context))
+            onError = { _, _ ->
+                if (cachedColor == null) setColor(PaletteColor.errorColor(itemView.context))
             },
-            onSuccess = { request, result ->
-                if (paletteColorContainer != null) {
+            onSuccess = { _, result ->
+                // Only extract palette on a cache miss; cached colors were
+                // already applied above. Extraction runs off the main thread
+                // so it never blocks the UI frame.
+                if (paletteColorContainer != null && cachedColor == null) {
                     itemView.findViewTreeLifecycleOwner()?.lifecycleScope?.launch {
                         val color = withContext(Dispatchers.Default) {
                             PaletteProcessor.getPaletteColor(
@@ -77,11 +120,13 @@ fun MediaEntryViewHolder.loadPaletteImage(
                                 result.image.toBitmap()
                             )
                         }
+                        cacheKey?.let { paletteColorCache[it] = color }
                         if (isActive) setColor(color)
                     }
                 }
             })
     }
+}
 
 var MediaEntryViewHolder.isActivated: Boolean
     get() = if (itemView is MaterialCardView) (itemView as MaterialCardView).isChecked else itemView.isActivated

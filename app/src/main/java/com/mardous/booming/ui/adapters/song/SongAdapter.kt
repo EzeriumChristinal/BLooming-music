@@ -135,17 +135,17 @@ open class SongAdapter(
         callback?.songsMenuItemClick(selection, menuItem)
     }
 
-    override fun getPopupText(view: View, position: Int): CharSequence {
-        val song = dataSet.getOrNull(position) ?: return ""
-        return when (sortMode?.selectedKey) {
-            SortKey.Album -> song.albumName.asSectionName(sortMode)
-            SortKey.Artist -> song.displayArtistName().asSectionName(sortMode)
-            SortKey.Name -> song.title.asSectionName(sortMode)
-            SortKey.Year -> ""
-            SortKey.FileName -> song.fileName.asSectionName(sortMode)
-            else -> song.title.asSectionName(sortMode)
-        }
-    }
+    override fun getPopupText(view: View, position: Int): CharSequence =
+        dataSet.getOrNull(position)?.let { song ->
+            when (sortMode?.selectedKey) {
+                SortKey.Album -> song.albumName.asSectionName(sortMode)
+                SortKey.Artist -> song.displayArtistName().asSectionName(sortMode)
+                SortKey.Name -> song.title.asSectionName(sortMode)
+                SortKey.Year -> ""
+                SortKey.FileName -> song.fileName.asSectionName(sortMode)
+                else -> song.title.asSectionName(sortMode)
+            }
+        } ?: ""
 
     open inner class ViewHolder(view: View) : MediaEntryViewHolder(view) {
         protected open val song: Song

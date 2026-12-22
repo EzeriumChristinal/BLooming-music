@@ -1,14 +1,13 @@
 //! Metadata extraction from audio files.
 //!
-//! Two Rust libraries work together:
-//! - **lofty** reads container tags (ID3, Vorbis comments, MP4 atoms, ...)
-//!   including all artist fields and embedded pictures.
-//! - **symphonia** probes the stream to determine the true duration and
-//!   codec parameters (used by the decoder as well).
+//! lofty reads container tags (ID3, Vorbis comments, MP4 atoms, ...); symphonia
+//! probes stream duration and codec parameters.
 
+use std::fs::File;
+use std::io::{Read, Seek};
 use std::path::Path;
 
-use lofty::file::TaggedFileExt;
+use lofty::file::{FileType, TaggedFileExt};
 use lofty::prelude::*;
 use lofty::probe::Probe;
 use lofty::tag::ItemKey;
@@ -63,9 +62,13 @@ fn parse_u32_prefix(value: &str) -> Option<u32> {
         .ok()
 }
 
-/// Read all tags from an audio file using lofty.
-pub fn read_tags(path: &Path) -> anyhow::Result<RawTags> {
-    let probe = Probe::open(path)?;
+/// Read tags from an already-open reader using lofty.
+///
+/// The caller owns the reader and must seek it back to the start before reuse
+/// (e.g. by symphonia). Lets the scanner open each file once for both lofty
+/// tags and symphonia duration.
+pub(crate) fn read_tags_from<R: Read + Seek>(reader: &mut R, file_type: FileType) -> anyhow::Result<RawTags> {
+    let probe = Probe::with_file_type(reader, file_type);
     let tagged = probe.read()?;
     let mut out = RawTags::default();
 
@@ -130,6 +133,16 @@ pub fn read_tags(path: &Path) -> anyhow::Result<RawTags> {
     Ok(out)
 }
 
+/// Read all tags from an audio file using lofty.
+pub fn read_tags(path: &Path) -> anyhow::Result<RawTags> {
+    let file_type = FileType::from_path(path);
+    let mut file = File::open(path)?;
+    match file_type {
+        Some(ft) => read_tags_from(&mut file, ft),
+        None => Err(anyhow::anyhow!("unknown file type: {}", path.display())),
+    }
+}
+
 /// Parse a ReplayGain dB value like "-6.5 dB", "-6.5 DB", "-6.5" or "+3.2dB".
 fn parse_gain_db(value: &str) -> Option<f32> {
     let s = value.trim();
@@ -184,17 +197,19 @@ pub fn read_replaygain(path: &Path) -> anyhow::Result<ReplayGain> {
     Ok(gain)
 }
 
-/// Probe a file with symphonia to get its duration in milliseconds.
-/// Returns None when the container does not expose a frame count.
-pub fn probe_duration_ms(path: &Path) -> Option<u64> {
+/// Probe an already-open file with symphonia to get its duration in milliseconds.
+///
+/// Returns `None` when the container does not expose a frame count. The caller
+/// owns the `File`; it is consumed here (symphonia takes ownership of the
+/// stream), so the caller should seek it back to the start first if it will be
+/// reused.
+pub(crate) fn probe_duration_ms_from_file(ext: &str, file: File) -> Option<u64> {
     use symphonia::core::io::MediaSourceStream;
     use symphonia::core::probe::Hint;
 
-    let ext = path.extension()?.to_str()?;
     let mut hint = Hint::new();
     hint.with_extension(ext);
 
-    let file = std::fs::File::open(path).ok()?;
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
     let probed = symphonia::default::get_probe()
         .format(
@@ -210,6 +225,14 @@ pub fn probe_duration_ms(path: &Path) -> Option<u64> {
     let frames = params.n_frames?;
     let rate = params.sample_rate? as u64;
     frames.checked_mul(1000)?.checked_div(rate)
+}
+
+/// Probe a file with symphonia to get its duration in milliseconds.
+/// Returns None when the container does not expose a frame count.
+pub fn probe_duration_ms(path: &Path) -> Option<u64> {
+    let ext = path.extension()?.to_str()?;
+    let file = File::open(path).ok()?;
+    probe_duration_ms_from_file(ext, file)
 }
 
 /// Build a `Song` from file metadata, applying artist/genre normalization.

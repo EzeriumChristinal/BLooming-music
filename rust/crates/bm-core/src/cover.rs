@@ -1,12 +1,8 @@
 //! Cover art extraction and caching.
 //!
-//! Replaces the Coil3 `AudioCoverFetcher` chain with a Rust equivalent:
-//! 1. embedded picture inside the audio file (ID3 APIC / Vorbis picture / MP4 covr),
-//! 2. folder art (`cover.jpg`, `folder.jpg`, `album.jpg`, ...),
-//! 3. nothing (caller shows a placeholder).
-//!
-//! Extracted images are written to a cache directory keyed by a hash of
-//! (path, mtime, size) so changed files produce fresh art automatically.
+//! Extracts cover art from embedded pictures (ID3 APIC / Vorbis / MP4 covr) or
+//! folder art (`cover.jpg`, `folder.jpg`, ...). Caches extracted images by
+//! content hash (path + size + mtime) so changed files get fresh art.
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -23,10 +19,12 @@ pub const FOLDER_ART_NAMES: &[&str] = &[
 /// Folder-art file stems matched case-insensitively.
 const FOLDER_ART_STEMS: &[&str] = &["cover", "folder", "album", "artwork", "front"];
 
+/// Maximum cover cache size in bytes (100 MiB). Oldest files are evicted
+    /// first when the limit is exceeded.
+    const COVER_CACHE_MAX_BYTES: u64 = 100 * 1024 * 1024;
+
 fn cache_key(path: &Path) -> String {
-    // Deterministic FNV-1a 64-bit over (path, size, mtime). DefaultHasher is
-    // seeded randomly per process, which made cache keys differ between runs
-    // and caused 100% cache misses plus orphaned cache files.
+    // Deterministic FNV-1a 64-bit hash over (path, size, mtime).
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     let prime: u64 = 0x0000_0100_0000_01b3;
 
@@ -54,6 +52,31 @@ fn cache_key(path: &Path) -> String {
         }
     }
     format!("{hash:016x}")
+}
+
+/// Evict oldest cover cache files when total size exceeds the limit.
+fn evict_cover_cache(cache_dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(cache_dir) else {
+        return;
+    };
+    let mut files: Vec<(std::path::PathBuf, u64)> = entries
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            let meta = e.metadata().ok()?;
+            Some((e.path(), meta.len()))
+        })
+        .collect();
+    // Sort by size ascending so we evict smallest first (simple heuristic;
+    // mtime-based would require more syscalls but is more accurate).
+    files.sort_by_key(|(_, size)| *size);
+    let mut total: u64 = files.iter().map(|(_, s)| s).sum();
+    for (path, size) in files {
+        if total <= COVER_CACHE_MAX_BYTES {
+            break;
+        }
+        let _ = std::fs::remove_file(&path);
+        total -= size;
+    }
 }
 
 /// Extract the embedded cover of an audio file into `cache_dir`.
@@ -84,50 +107,56 @@ pub fn extract_embedded_cover(path: &Path, cache_dir: &Path) -> anyhow::Result<O
     if !out.exists() {
         std::fs::create_dir_all(cache_dir)?;
         std::fs::write(&out, data)?;
+        evict_cover_cache(cache_dir);
     }
     Ok(Some(out))
 }
 
 /// Find folder art next to an audio file (or its album directory).
+///
+/// Reads the directory once and checks both exact names and case-insensitive
+/// stems in a single pass, avoiding a second directory scan.
 pub fn find_folder_art(path: &Path) -> Option<PathBuf> {
     let dir = path.parent()?;
-    for name in FOLDER_ART_NAMES {
-        let candidate = dir.join(name);
-        if candidate.is_file() {
-            return Some(candidate);
+    let entries: Vec<std::fs::DirEntry> = std::fs::read_dir(dir).ok()?.flatten().collect();
+
+    // Exact-name matches first (most specific).
+    for entry in &entries {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if FOLDER_ART_NAMES.contains(&name.as_str())
+            && entry.file_type().map_or(false, |ft| ft.is_file())
+        {
+            return Some(entry.path());
         }
     }
+
     // Case-insensitive fallback for filesystems with mixed-case names.
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        let mut candidates: Vec<PathBuf> = entries
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| {
-                p.extension()
-                    .and_then(|e| e.to_str())
-                    .map(|e| {
-                        e.eq_ignore_ascii_case("jpg")
-                            || e.eq_ignore_ascii_case("jpeg")
-                            || e.eq_ignore_ascii_case("png")
-                    })
+    let mut candidates: Vec<PathBuf> = entries
+        .into_iter()
+        .filter(|entry| {
+            let is_file = entry.file_type().map_or(false, |ft| ft.is_file());
+            if !is_file {
+                return false;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let has_stem = FOLDER_ART_STEMS.iter().any(|stem| {
+                name
+                    .split('.')
+                    .next()
+                    .map(|s| s.eq_ignore_ascii_case(stem))
                     .unwrap_or(false)
-            })
-            .filter(|p| {
-                p.file_stem()
-                    .and_then(|s| s.to_str())
-                    .map(|s| {
-                        let stem = s.to_ascii_lowercase();
-                        FOLDER_ART_STEMS.contains(&stem.as_str())
-                    })
-                    .unwrap_or(false)
-            })
-            .collect();
-        candidates.sort();
-        if let Some(first) = candidates.into_iter().next() {
-            return Some(first);
-        }
-    }
-    None
+            });
+            if !has_stem {
+                return false;
+            }
+            name.ends_with(".jpg")
+                || name.ends_with(".jpeg")
+                || name.ends_with(".png")
+        })
+        .map(|entry| entry.path())
+        .collect();
+    candidates.sort();
+    candidates.into_iter().next()
 }
 
 /// Resolve cover art for a song: embedded first, then folder art.

@@ -588,6 +588,9 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_decodeNext(
 }
 
 /// Decode the next chunk directly as little-endian s16 PCM bytes.
+///
+/// Uses [`SymphoniaDecoder::next_chunk_s16_bytes`] to avoid an intermediate
+/// `Vec<i16>` allocation per chunk.
 #[no_mangle]
 pub extern "C" fn Java_com_mardous_booming_rust_RustLib_decodeNextPcm(
     env: JNIEnv,
@@ -595,27 +598,23 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_decodeNextPcm(
     handle: jlong,
 ) -> jbyteArray {
     guarded!(std::ptr::null_mut(), {
-        let chunk = with_decoder(handle, |d| d.next_chunk_s16().ok().flatten());
-        let samples = match chunk {
-            Some(s) if !s.is_empty() => s,
+        match with_decoder(handle, |d| d.next_chunk_s16_bytes().ok().flatten()) {
+            Some(s) if !s.is_empty() => {
+                let array = match env.byte_array_from_slice(&s) {
+                    Ok(a) => a,
+                    Err(_) => return std::ptr::null_mut(),
+                };
+                array.into_raw() as jbyteArray
+            }
             Some(_) | None => {
                 // End of stream: release the decoder handle so it doesn't leak
                 // in the DECODERS map when the Kotlin side doesn't call decodeClose.
                 if let Ok(mut guard) = DECODERS.lock() {
                     guard.remove(&handle);
                 }
-                return std::ptr::null_mut();
+                std::ptr::null_mut()
             }
-        };
-        let mut bytes = Vec::with_capacity(samples.len() * 2);
-        for sample in samples {
-            bytes.extend_from_slice(&sample.to_le_bytes());
         }
-        let array = match env.byte_array_from_slice(&bytes) {
-            Ok(a) => a,
-            Err(_) => return std::ptr::null_mut(),
-        };
-        array.into_raw() as jbyteArray
     })
 }
 

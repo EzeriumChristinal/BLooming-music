@@ -65,10 +65,7 @@ class RustShuffleOrder internal constructor(internal val handle: Long) : AppShuf
     }
 }
 
-/**
- * Create a shuffle order, using the Rust engine when [useRust] and the order
- * is non-empty; otherwise fall back to the Kotlin implementation. Empty orders
- * always use the Kotlin implementation (no Rust handle needed).
+/// Create a shuffle order using Rust (when enabled and non-empty) or Kotlin fallback.
  */
 @UnstableApi
 fun createShuffleOrder(firstIndex: Int, length: Int, seed: Long, useRust: Boolean): ShuffleOrder =

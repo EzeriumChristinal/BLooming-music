@@ -71,11 +71,8 @@ class ArtistAdapter constructor(
         holder.menu?.isGone = isChecked
         holder.title?.text = getArtistTitle(artist)
         holder.text?.text = getArtistText(holder, artist)
-        val transitionName = if (albumArtistsOnly) artist.name else artist.id.toString()
-        if (holder.imageContainer != null) {
-            holder.imageContainer.transitionName = transitionName
-        } else {
-            holder.image?.transitionName = transitionName
+        (holder.imageContainer ?: holder.image)?.let {
+            it.transitionName = if (albumArtistsOnly) artist.name else artist.id.toString()
         }
         holder.loadPaletteImage(artist, DEFAULT_ARTIST_IMAGE)
     }

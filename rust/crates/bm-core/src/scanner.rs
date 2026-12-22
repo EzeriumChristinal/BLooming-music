@@ -1,17 +1,19 @@
 //! Independent filesystem library scanner.
 //!
-//! Replaces the MediaStore-based indexing: walks the configured music roots,
-//! reads tags directly from each file, and maintains the SQLite index
-//! incrementally (only files whose size/mtime changed are re-read).
+//! Walks music roots, reads tags directly from each file, and maintains the
+//! SQLite index incrementally (only files whose size/mtime changed are
+//! re-read). No MediaStore dependency.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::io::{Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use lofty::file::FileType;
 use walkdir::WalkDir;
 
 use crate::db::{Database, ScanStats};
-use crate::metadata::{is_audio_file, probe_duration_ms, read_tags, song_from_file};
+use crate::metadata::{is_audio_file, probe_duration_ms_from_file, read_tags_from, song_from_file};
 
 /// How many songs to accumulate before flushing a batch upsert.
 const BATCH_SIZE: usize = 5_000;
@@ -79,11 +81,13 @@ pub fn scan_library(
     let mut stats = ScanStats::default();
     let index = db.scan_index()?;
     // Hash-based lookups keep scanning O(n) instead of O(n²) on large libraries.
-    let index_by_path: HashMap<String, (i64, i64, i64)> = index
+    // We remove entries as we see them; anything left after the scan was not
+    // seen and is a candidate for removal — so we need only one map instead of
+    // a map plus a set.
+    let mut index_by_path: HashMap<String, (i64, i64, i64)> = index
         .iter()
         .map(|(id, path, size, mtime)| (path.clone(), (*id, *size, *mtime)))
         .collect();
-    let mut seen_paths: HashSet<String> = HashSet::with_capacity(index.len());
     // Pending songs waiting to be committed in a batch.
     let mut pending: Vec<crate::model::Song> = Vec::with_capacity(BATCH_SIZE);
 
@@ -129,7 +133,6 @@ pub fn scan_library(
             }
 
             let path_str = path.to_string_lossy().into_owned();
-            seen_paths.insert(path_str.clone());
             // One stat call yields both size and mtime.
             let meta = match stat_file(path) {
                 Some(m) => m,
@@ -139,7 +142,9 @@ pub fn scan_library(
                 }
             };
 
-            let known = index_by_path.get(&path_str).copied();
+            // Remove from index map as we see each file; anything left after
+            // the scan was not seen and is a candidate for removal.
+            let known = index_by_path.remove(&path_str);
 
             match known {
                 Some((_, known_size, known_mtime))
@@ -152,9 +157,9 @@ pub fn scan_library(
                 None => stats.files_new += 1,
             }
 
-            // Read tags and duration from the same file path; the file is
-            // opened once by lofty and once by symphonia — unavoidable without
-            // sharing a handle, but we only open changed/new files here.
+            // Read tags and duration from a single open handle: lofty reads the
+            // tags and symphonia probes the duration from the same `File`, so we
+            // open the file once per changed/new file instead of twice.
             match process_file(path, meta.size, meta.mtime) {
                 Ok(song) => {
                     pending.push(song);
@@ -171,9 +176,10 @@ pub fn scan_library(
     flush_batch(db, &mut pending, &mut on_event)?;
 
     // Remove rows for files that vanished since the last scan.
+    // Anything still in index_by_path was not seen during this scan.
     let mut removed: Vec<i64> = Vec::new();
-    for (id, path, _, _) in &index {
-        if !seen_paths.contains(path) && !Path::new(path).exists() {
+    for (path, (id, _, _)) in &index_by_path {
+        if !Path::new(path).exists() {
             removed.push(*id);
         }
     }
@@ -189,21 +195,21 @@ pub fn scan_library(
     Ok(stats)
 }
 
-/// Read tags and duration for a single file and build a `Song`.
+/// Read tags and duration for one file, building a `Song`.
 ///
-/// The file is opened once by lofty (tags) and once by symphonia (duration).
+/// Opens the file once and reuses the handle for lofty tags and symphonia
+/// duration (rewound between the two), instead of opening it twice.
 fn process_file(path: &Path, size: i64, mtime: i64) -> anyhow::Result<crate::model::Song> {
-    let tags = read_tags(path)?;
-    // Duration: prefer symphonia's probe; fall back to 0 (tags rarely carry it).
-    let duration_ms = probe_duration_ms(path).unwrap_or(0);
-    Ok(song_from_file(
-        path,
-        tags,
-        duration_ms,
-        now_secs(),
-        mtime,
-        size as u64,
-    ))
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let mut file = std::fs::File::open(path)?;
+    let file_type = FileType::from_path(path);
+    let tags = match file_type {
+        Some(ft) => read_tags_from(&mut file, ft)?,
+        None => return Err(anyhow::anyhow!("unknown file type: {}", path.display())),
+    };
+    file.seek(SeekFrom::Start(0))?;
+    let duration_ms = probe_duration_ms_from_file(ext, file).unwrap_or(0);
+    Ok(song_from_file(path, tags, duration_ms, now_secs(), mtime, size as u64))
 }
 
 #[cfg(test)]

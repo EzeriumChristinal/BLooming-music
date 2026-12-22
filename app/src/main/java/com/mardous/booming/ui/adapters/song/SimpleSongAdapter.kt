@@ -49,18 +49,13 @@ class SimpleSongAdapter(
         holder.time?.text = dataSet[position].duration.asReadableDuration()
     }
 
-    override fun getSongText(song: Song): String {
-        return when (sortMode?.selectedKey) {
+    override fun getSongText(song: Song): String =
+        when (sortMode?.selectedKey) {
             SortKey.Album -> buildInfoString(getTrackNumberString(song), song.albumName)
             SortKey.Track -> buildInfoString(getTrackNumberString(song), song.displayArtistName())
-            SortKey.Year -> if (song.year > 0) {
-                buildInfoString(song.year.toString(), song.displayArtistName())
-            } else {
-                song.displayArtistName()
-            }
+            SortKey.Year -> if (song.year > 0) buildInfoString(song.year.toString(), song.displayArtistName()) else song.displayArtistName()
             else -> song.displayArtistName()
         }
-    }
 
     private fun getTrackNumberString(song: Song) =
         song.trackNumber.takeIf { it > 0 }?.asReadableTrackNumber()?.toString() ?: "-"

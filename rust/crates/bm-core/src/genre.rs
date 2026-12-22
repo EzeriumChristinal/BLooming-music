@@ -1,10 +1,8 @@
 //! Genre handling.
 //!
-//! Tags often carry several genres in one field ("Rock, Pop") or use
-//! inconsistent casing ("rock" vs "Rock"). This module splits multi-genre
-//! tags and normalizes them so genre indexing is consistent.
-//!
-//! Deliberately NOT split on "&" or "/" so "R&B" and similar stay intact.
+//! Splits multi-genre tag strings ("Rock, Pop") and normalizes casing so
+//! genre indexing is consistent. Does NOT split on "&" or "/" so "R&B"
+//! stays intact.
 
 use regex::Regex;
 use std::collections::HashSet;

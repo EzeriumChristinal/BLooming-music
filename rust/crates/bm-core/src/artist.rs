@@ -1,20 +1,15 @@
 //! Multi-artist splitting.
 //!
-//! Music tags frequently credit several artists in a single string:
-//! "A & B", "A, B", "A feat. B", "A x B", "A / B", "A and B".
-//! This module splits those into individual, trimmed artist names so each
-//! artist gets proper indexing and their own library page.
+//! Splits multi-artist tag strings ("A & B", "A, B", "A feat. B", ...) into
+//! individual names so each artist gets indexed separately.
 //!
 //! Rules:
-//! - Split on the common separators below, but only when they appear as
-//!   standalone tokens (surrounded by whitespace or string edges) so that
-//!   names like "AC/DC" or "Simon & Garfunkel"... are handled deliberately:
-//!   "&" and "and" DO split (they denote collaboration); "/" only splits
-//!   when surrounded by spaces so "AC/DC" stays intact.
-//! - "feat.", "ft.", "featuring", "with", "x" (as standalone token) split.
-//! - The primary artist is everything before a "feat." segment: featured
-//!   artists are still indexed (multi-artist support) but the track's
-//!   `album_artist`/sort logic can treat them separately if needed.
+//! - Split on common separators only when they appear as standalone tokens
+//!   (surrounded by whitespace or string edges). This keeps "AC/DC" intact.
+//!   "&" and "and" split (collaboration); "/" splits only with spaces.
+//! - "feat.", "ft.", "featuring", "with", "x" split as standalone tokens.
+//!   Primary artist is everything before "feat."; featured artists are still
+//!   indexed separately.
 //! - "Various Artists" and similar compilation markers are preserved as-is.
 
 use regex::Regex;
@@ -37,9 +32,9 @@ fn separator_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         // Order matters: longest/most specific first.
-        // \s+ boundaries keep "AC/DC" and "24/7" intact.
+        // s+ boundaries keep "AC/DC" and "24/7" intact.
         Regex::new(
-            r"(?i)\s+(?:feat\.?|ft\.?|featuring|with|vs\.?|and|&|x|/)\s+|\s*[,;]\s*",
+            r"(?i)s+(?:feat.?|ft.?|featuring|with|vs.?|and|&|x|/)s+|s*[,;]s*",
         )
         .unwrap()
     })
@@ -105,7 +100,7 @@ fn canonical_artist_name(name: &str) -> String {
 pub fn primary_artist(raw: &str) -> String {
     static FEAT_RE: OnceLock<Regex> = OnceLock::new();
     let re = FEAT_RE.get_or_init(|| {
-        Regex::new(r"(?i)\s+(?:feat\.?|ft\.?|featuring)\s+").unwrap()
+        Regex::new(r"(?i)s+(?:feat.?|ft.?|featuring)s+").unwrap()
     });
     let head = re.split(raw.trim()).next().unwrap_or(raw).trim();
     if head.is_empty() {

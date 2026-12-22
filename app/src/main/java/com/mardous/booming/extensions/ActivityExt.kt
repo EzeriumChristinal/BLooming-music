@@ -26,18 +26,16 @@ import android.view.inputmethod.InputMethodManager
 import androidx.core.content.getSystemService
 
 fun Activity.hideSoftKeyboard() {
-    val currentFocus = currentFocus
-    if (currentFocus != null) {
-        (getSystemService<InputMethodManager>())
-            ?.hideSoftInputFromWindow(currentFocus.windowToken, 0)
+    currentFocus?.let {
+        getSystemService<InputMethodManager>()
+            ?.hideSoftInputFromWindow(it.windowToken, 0)
     }
 }
 
 fun Activity.keepScreenOn(keepOn: Boolean) {
-    if (keepOn) {
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    } else {
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    window.apply {
+        if (keepOn) addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 }
 

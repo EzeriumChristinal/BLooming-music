@@ -100,8 +100,7 @@ class PlaylistSongAdapter(
     }
 
     fun saveSongs(playlistEntity: PlaylistEntity) {
-        if (playlistEntity == PlaylistEntity.Empty)
-            return
+        if (playlistEntity == PlaylistEntity.Empty) return
 
         activity.lifecycleScope.launch(Dispatchers.IO) {
             libraryViewModel.insertSongs(dataSet.toSongsEntity(playlistEntity))
