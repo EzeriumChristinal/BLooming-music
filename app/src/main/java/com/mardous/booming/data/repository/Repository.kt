@@ -50,6 +50,7 @@ import com.mardous.booming.data.remote.lastfm.model.LastFmAlbum
 import com.mardous.booming.data.remote.lastfm.model.LastFmArtist
 import com.mardous.booming.data.remote.musicbrainz.model.MusicBrainzRecording
 import com.mardous.booming.data.remote.musicbrainz.model.MusicBrainzSearchResponse
+import com.mardous.booming.rust.RustLibrary
 import kotlinx.coroutines.flow.Flow
 import java.io.File
 
@@ -163,20 +164,35 @@ class RealRepository(
     private val specialRepository: SpecialRepository,
     private val playlistRepository: PlaylistRepository,
     private val searchRepository: SearchRepository,
-    private val networkRepository: NetworkRepository
+    private val networkRepository: NetworkRepository,
+    private val rustLibrary: RustLibrary
 ) : Repository {
+
+    /** Rust library enabled and database open; otherwise MediaStore fallback is used. */
+    private fun rustAvailable(): Boolean = rustLibrary.isEnabled && rustLibrary.ensureOpen()
 
     override suspend fun allSongs(): List<Song> = songRepository.songs()
 
-    override suspend fun allAlbums(): List<Album> = albumRepository.albums()
+    override suspend fun allAlbums(): List<Album> =
+        if (rustAvailable()) rustLibrary.rustAlbums() else albumRepository.albums()
 
-    override suspend fun allArtists(): List<Artist> = artistRepository.artists()
+    override suspend fun allArtists(): List<Artist> =
+        if (rustAvailable()) rustLibrary.rustArtists() else artistRepository.artists()
 
     override suspend fun allAlbumArtists(): List<Artist> = artistRepository.albumArtists()
 
-    override suspend fun allGenres(): List<Genre> = genreRepository.genres()
+    override suspend fun allGenres(): List<Genre> =
+        if (rustAvailable()) rustLibrary.rustGenres() else genreRepository.genres()
 
-    override suspend fun allYears(): List<ReleaseYear> = specialRepository.releaseYears()
+    override suspend fun allYears(): List<ReleaseYear> =
+        if (rustAvailable()) {
+            rustLibrary.allSongs()
+                .groupBy { it.year }
+                .filterKeys { it > 0 }
+                .entries
+                .map { ReleaseYear(it.key, it.value.sortedWith(compareBy { it.trackNumber })) }
+                .sortedByDescending { it.year }
+        } else specialRepository.releaseYears()
 
     override suspend fun allFolders(): FileSystemQuery = specialRepository.musicFolders()
 

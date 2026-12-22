@@ -221,7 +221,8 @@ private val dataModule = module {
             specialRepository = get(),
             playlistRepository = get(),
             searchRepository = get(),
-            networkRepository = get()
+            networkRepository = get(),
+            rustLibrary = get()
         )
     } bind Repository::class
 
