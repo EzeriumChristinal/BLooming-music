@@ -111,14 +111,14 @@ Numbers vary with hardware and concurrent load; measure with `cargo bench -p bm-
 
 BLooming music builds on these projects:
 
-- [Booming Music](https://github.com/mardous/BoomingMusic) — upstream Android music player this fork is based on (GPL-3.0-only)
-- [symphonia](https://github.com/pdelaisse/symphonia) — audio decoder used by the Rust core
-- [lofty](https://github.com/Acce/lofty) — audio tag reading
-- [rusqlite](https://github.com/rusqlite/rusqlite) — SQLite storage for the library index
-- [Jetpack Compose](https://developer.android.com/develop/ui/compose) — UI toolkit
-- [Koin](https://insert-koin.io/) — dependency injection
-- [Coil](https://coil-kt.github.io/coil/) — image loading for cover art
-- [Android Media3 / ExoPlayer](https://developer.android.com/media/media3) — playback pipeline
+- [Booming Music](https://github.com/mardous/BoomingMusic) - upstream Android music player this fork is based on (GPL-3.0-only)
+- [symphonia](https://github.com/pdelaisse/symphonia) - audio decoder used by the Rust core
+- [lofty](https://github.com/Acce/lofty) - audio tag reading
+- [rusqlite](https://github.com/rusqlite/rusqlite) - SQLite storage for the library index
+- [Jetpack Compose](https://developer.android.com/develop/ui/compose) - UI toolkit
+- [Koin](https://insert-koin.io/) - dependency injection
+- [Coil](https://coil-kt.github.io/coil/) - image loading for cover art
+- [Android Media3 / ExoPlayer](https://developer.android.com/media/media3) - playback pipeline
 
 ## License
 
