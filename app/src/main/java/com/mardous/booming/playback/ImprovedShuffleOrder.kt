@@ -14,7 +14,7 @@ import kotlin.random.Random
 @UnstableApi
 @OptIn(ExperimentalAtomicApi::class)
 class ImprovedShuffleOrder private constructor(
-    private val shuffled: IntArray,
+    internal val shuffled: IntArray,
     private val random: Random
 ) : AppShuffleOrder {
 
@@ -181,6 +181,10 @@ class ImprovedShuffleOrder private constructor(
 
     companion object {
         private const val TAG = "ImprovedShuffleOrder"
+
+        /** Create an order from a pre-computed permutation (e.g. from Rust smart shuffle). */
+        fun fromShuffled(shuffled: IntArray, seed: Long): ImprovedShuffleOrder =
+            ImprovedShuffleOrder(shuffled.copyOf(), Random(seed))
 
         private fun calculateShuffledList(offset: Int, length: Int, random: Random): IntArray {
             val shuffled = IntArray(length)

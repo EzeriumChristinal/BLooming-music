@@ -15,6 +15,7 @@ import android.media.AudioTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -124,6 +125,12 @@ class RustAudioPlayer {
             RustLib.decodeClose(decoderHandle)
             decoderHandle = 0L
         }
+    }
+
+    /** Releases all resources held by this player. Call when no longer needed. */
+    fun release() {
+        stop()
+        scope.cancel()
     }
 
     private var currentGainDb: Float = 0f

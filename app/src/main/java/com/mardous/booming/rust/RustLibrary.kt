@@ -23,6 +23,7 @@ import com.mardous.booming.util.RUST_LIBRARY_ENABLED
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -37,6 +38,11 @@ class RustLibrary(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = PreferenceManager.getDefaultSharedPreferences(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Releases resources held by this instance. Call when no longer needed. */
+    fun close() {
+        scope.cancel()
+    }
 
     @Volatile
     private var opened = false

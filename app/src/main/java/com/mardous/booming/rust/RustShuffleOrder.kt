@@ -59,9 +59,14 @@ class RustShuffleOrder internal constructor(internal val handle: Long) : AppShuf
         return SerializedOrder.serializedFromJson(json)
     }
 
+    /** Release the Rust handle owned by this order. Call when no longer needed. */
+    fun close() {
+        RustLib.shuffleClose(handle)
+    }
+
     @Suppress("Deprecation")
     protected fun finalize() {
-        RustLib.shuffleClose(handle)
+        close()
     }
 }
 

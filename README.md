@@ -2,13 +2,13 @@
 
 a fork of Booming Music
 
-BLooming music scans music files directly from the filesystem, decodes audio with symphonia, and keeps a Rust core for library indexing, tag reading, cover art, shuffle order, sorting, queue management, and palette extraction.
+BLooming music scans music files from the filesystem, decodes audio with symphonia, and keeps a Rust core for library indexing, tag reading, cover art, shuffle order, sorting, queue management, and palette extraction.
 
 ## What it does
 
-The app plays audio files from device storage. It walks configured music folders, reads audio tags with lofty, probes duration with symphonia, and maintains a SQLite index incrementally so only changed files are re-read. Songs are indexed under every credited artist and genre, supporting multi-artist and multi-genre tracks.
+The app plays audio files from device storage. It walks configured music folders, reads tags with lofty, probes duration with symphonia, and maintains a SQLite index incrementally so only changed files are re-read. Songs index under every credited artist and genre, supporting multi-artist and multi-genre tracks.
 
-The app shows album art, artist pages, genre pages, and playlists. It supports gapless playback, shuffle, and repeat. It includes home screen widgets and Android Auto support.
+It shows album art, artist pages, genre pages, and playlists. It supports gapless playback, shuffle, and repeat. It includes home screen widgets and Android Auto support.
 
 ## Build
 
@@ -98,13 +98,19 @@ Numbers vary with hardware and concurrent load. Run `cargo bench -p bm-core --be
 
 ### What changed vs. upstream MediaStore path
 
-- Independent scanner walks configured filesystem roots directly without MediaStore, so the library indexes even on storage MediaStore doesn't surface.
-- Multi-artist/multi-genre indexes each song under every credited artist and genre, split on feat/ft/featuring/with/vs/and/&/x/ and comma/semicolon separators, preserving aggregate names like "Various Artists".
-- SQL-side grouping computes artist/genre/year listings in SQLite (GROUP BY/HAVING) rather than loading all songs into Kotlin, so scrolling a huge library never queues frames.
-- Batched upserts insert songs in one multi-VALUES statement inside a single transaction with RETURNING id, avoiding per-song UPDATEs and SELECTs.
-- Cover cache uses content-addressable disk storage (FNV-1a keys) with a 100 MiB byte cap and smallest-file-first eviction; palette extraction runs off the main thread with per-image caching.
-- Decode in Rust: symphonia decodes directly to s16 PCM with ReplayGain applied on the Rust side, avoiding a float-array copy across the JNI boundary.
-- UI scale: a density-DPI slider applies immediately without restart.
+Independent scanner walks configured filesystem roots directly without MediaStore, so the library indexes even on storage MediaStore doesn't surface.
+
+Multi-artist/multi-genre indexes each song under every credited artist and genre, split on feat/ft/featuring/with/vs/and/&/x/ and comma/semicolon separators, preserving aggregate names like "Various Artists".
+
+SQL-side grouping computes artist/genre/year listings in SQLite (GROUP BY/HAVING) rather than loading all songs into Kotlin, so scrolling a huge library never queues frames.
+
+Batched upserts insert songs in one multi-VALUES statement inside a single transaction with RETURNING id, avoiding per-song UPDATEs and SELECTs.
+
+Cover cache uses content-addressable disk storage (FNV-1a keys) with a 100 MiB byte cap and smallest-file-first eviction; palette extraction runs off the main thread with per-image caching.
+
+Decode in Rust: symphonia decodes directly to s16 PCM with ReplayGain applied on the Rust side, avoiding a float-array copy across the JNI boundary.
+
+UI scale: a density-DPI slider applies immediately without restart.
 
 ## Credits
 

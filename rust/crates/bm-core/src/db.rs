@@ -639,8 +639,8 @@ impl Database {
         let like = format!("%{query}%");
         self.query_songs(
             &format!(
-                "SELECT {} FROM songs WHERE title LIKE ?1 ESCAPE '\\' \
-                 OR album LIKE ?1 ESCAPE '\\' OR path LIKE ?1 ESCAPE '\\' \
+                "SELECT {} FROM songs WHERE title LIKE ?1 ESCAPE '\' \
+                 OR album LIKE ?1 ESCAPE '\' OR path LIKE ?1 ESCAPE '\' \
                  ORDER BY title COLLATE NOCASE",
                 Self::SONG_COLS
             ),

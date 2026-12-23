@@ -111,6 +111,10 @@ object Preferences : KoinComponent {
         get() = preferences.getBoolean(RUST_AUDIO_PLAYER_ENABLED, false)
         set(value) = preferences.edit().putBoolean(RUST_AUDIO_PLAYER_ENABLED, value).apply()
 
+    var isSmartShuffleEnabled: Boolean
+        get() = preferences.getBoolean(SMART_SHUFFLE_ENABLED, false)
+        set(value) = preferences.edit().putBoolean(SMART_SHUFFLE_ENABLED, value).apply()
+
     var uiScale: Float
         get() = preferences.getString(UI_SCALE, "1.0")?.toFloatOrNull() ?: 1f
         set(value) = preferences.edit().putString(UI_SCALE, value.coerceIn(MIN_UI_SCALE, MAX_UI_SCALE).toString()).apply()
@@ -551,6 +555,7 @@ interface UpdateSearchMode {
 const val BLACK_THEME = "black_theme"
 const val RUST_LIBRARY_ENABLED = "rust_library_enabled"
 const val RUST_AUDIO_PLAYER_ENABLED = "rust_audio_player_enabled"
+const val SMART_SHUFFLE_ENABLED = "smart_shuffle_enabled"
 const val UI_SCALE = "ui_scale"
 const val MIN_UI_SCALE = 0.5f
 const val MAX_UI_SCALE = 3.0f

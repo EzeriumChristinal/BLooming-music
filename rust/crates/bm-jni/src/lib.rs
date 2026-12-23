@@ -13,6 +13,10 @@
 //!   `decodeSpec(handle) -> int[2]`, `decodeDurationMs(handle) -> long`,
 //!   `decodeNext(handle) -> float[] | null`, `decodeNextPcm(handle) -> byte[] | null`
 //!   (little-endian s16 PCM), `decodeSeek(handle, seconds) -> double`
+//! - `shuffleCreate(...) -> long` / `shuffleClose(handle)` / ... (shuffle order engine)
+//! - `smartShuffleCreate(...) -> long` / `smartShuffleBuild(...) -> int[]` /
+//!   `smartShuffleClose(handle)` / `smartShuffleLength(handle)` / ...
+//! - `queryArtistIdByName(name) -> long`, `queryYears() -> String`
 //!
 //! Every exported function catches panics so a Rust bug can never crash the
 //! host app through the FFI boundary; failures are reported as -1/0/null.
@@ -27,7 +31,7 @@ use bm_core::decode::SymphoniaDecoder;
 use bm_core::model::Song;
 use bm_core::scanner::{scan_library, ScanRoot};
 use bm_core::shuffle::{ImprovedShuffleOrder, INDEX_UNSET};
-use bm_core::smart_shuffle::LevelStats;
+use bm_core::smart_shuffle::{LevelStats, SmartShuffleOrder, SongStats};
 use jni::objects::{JClass, JObjectArray, JString};
 use jni::sys::{jboolean, jbooleanArray, jbyteArray, jdouble, jfloat, jfloatArray, jint, jintArray, jlong, jlongArray, jobjectArray, jstring};
 use jni::JNIEnv;
@@ -41,7 +45,7 @@ static DECODERS: LazyLock<Mutex<HashMap<i64, SymphoniaDecoder>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static SHUFFLES: LazyLock<Mutex<HashMap<i64, ImprovedShuffleOrder>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
-static SMART_SHUFFLES: LazyLock<Mutex<HashMap<i64, bm_core::smart_shuffle::SmartShuffleOrder>>> =
+static SMART_SHUFFLES: LazyLock<Mutex<HashMap<i64, SmartShuffleOrder>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static SMART_NEXT_HANDLE: AtomicI64 = AtomicI64::new(1);
 static NEXT_HANDLE: AtomicI64 = AtomicI64::new(1);
@@ -1176,51 +1180,158 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_songByPath(
 // Smart shuffle order engine
 // ---------------------------------------------------------------------------
 
+fn with_smart_shuffle<R: Default>(handle: jlong, f: impl FnOnce(&SmartShuffleOrder) -> R) -> R {
+    let guard = match SMART_SHUFFLES.lock() {
+        Ok(g) => g,
+        Err(_) => return R::default(),
+    };
+    match guard.get(&handle) {
+        Some(order) => f(order),
+        None => R::default(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_smart_shuffle_order(
+    env: &mut JNIEnv,
+    song_ids: jni::sys::jlongArray,
+    plays: jni::sys::jlongArray,
+    skips: jni::sys::jlongArray,
+    favorited: jbooleanArray,
+    last_played: jni::sys::jlongArray,
+    artist_ids: jni::sys::jlongArray,
+    genre_ids: jni::sys::jlongArray,
+    durations: jni::sys::jlongArray,
+) -> Result<Vec<i32>, ()> {
+    let song_ids = match read_long_array(env, song_ids) {
+        Ok(v) => v,
+        Err(_) => return Err(()),
+    };
+    let plays = match read_long_array(env, plays) {
+        Ok(v) => v,
+        Err(_) => return Err(()),
+    };
+    let skips = match read_long_array(env, skips) {
+        Ok(v) => v,
+        Err(_) => return Err(()),
+    };
+    let last_played = match read_long_array(env, last_played) {
+        Ok(v) => v,
+        Err(_) => return Err(()),
+    };
+    let artist_ids = match read_long_array(env, artist_ids) {
+        Ok(v) => v,
+        Err(_) => return Err(()),
+    };
+    let genre_ids = match read_long_array(env, genre_ids) {
+        Ok(v) => v,
+        Err(_) => return Err(()),
+    };
+    let durations = match read_long_array(env, durations) {
+        Ok(v) => v,
+        Err(_) => return Err(()),
+    };
+    let n = song_ids.len();
+    if plays.len() != n || skips.len() != n || last_played.len() != n
+        || artist_ids.len() != n || genre_ids.len() != n || durations.len() != n
+    {
+        return Err(());
+    }
+    let favorited_arr = unsafe { jni::objects::JBooleanArray::from_raw(favorited as jni::sys::jarray) };
+    let fav_len = env.get_array_length(&favorited_arr).unwrap_or(0);
+    if fav_len != n as i32 {
+        return Err(());
+    }
+    let mut fav_buf = vec![0u8; n];
+    if env.get_boolean_array_region(&favorited_arr, 0, &mut fav_buf).is_err() {
+        return Err(());
+    }
+
+    let mut stats = Vec::with_capacity(n);
+    let mut level_stats: HashMap<String, LevelStats> = HashMap::new();
+    for i in 0..n {
+        let sid = song_ids[i];
+        let plays_i = plays[i];
+        let skips_i = skips[i];
+        let fav = fav_buf[i] != 0;
+        let lp = last_played[i];
+        let aid = artist_ids[i];
+        let gid = genre_ids[i];
+        let dur = durations[i];
+        stats.push(SongStats {
+            song_id: sid,
+            plays: plays_i,
+            skips: skips_i,
+            favorited: fav,
+            last_played_ts: if lp > 0 { Some(lp) } else { None },
+            artist_id: if aid > 0 { Some(aid) } else { None },
+            genre_id: if gid > 0 { Some(gid) } else { None },
+            duration_ms: if dur > 0 { Some(dur as u64) } else { None },
+        });
+        let artist_key = format!("a:{}", aid);
+        let genre_key = format!("g:{}", gid);
+        let entry = level_stats.entry(artist_key.clone()).or_default();
+        entry.total_plays += plays_i;
+        entry.total_skips += skips_i;
+        entry.song_count += 1;
+        let entry = level_stats.entry(genre_key).or_default();
+        entry.total_plays += plays_i;
+        entry.total_skips += skips_i;
+        entry.song_count += 1;
+    }
+
+    let order = SmartShuffleOrder::build(&stats, &level_stats);
+    Ok(order.order().to_vec())
+}
+
+/// Create a smart shuffle order and store it under a handle. Returns the
+/// handle (jlong).
 #[no_mangle]
 pub extern "C" fn Java_com_mardous_booming_rust_RustLib_smartShuffleCreate(
     env: JNIEnv,
     _class: JClass,
-    song_ids: jlongArray,
-    plays: jlongArray,
-    skips: jlongArray,
+    song_ids: jni::sys::jlongArray,
+    plays: jni::sys::jlongArray,
+    skips: jni::sys::jlongArray,
     favorited: jbooleanArray,
-    last_played: jlongArray,
-    artist_ids: jlongArray,
-    genre_ids: jlongArray,
-    durations: jlongArray,
+    last_played: jni::sys::jlongArray,
+    artist_ids: jni::sys::jlongArray,
+    genre_ids: jni::sys::jlongArray,
+    durations: jni::sys::jlongArray,
 ) -> jlong {
     guarded!(0, {
-        let song_ids = match read_long_array(&env, song_ids) {
+        // Validate inputs and build stats
+        let song_ids_arr = match read_long_array(&env, song_ids) {
             Ok(v) => v,
             Err(_) => return 0,
         };
-        let plays = match read_long_array(&env, plays) {
+        let plays_arr = match read_long_array(&env, plays) {
             Ok(v) => v,
             Err(_) => return 0,
         };
-        let skips = match read_long_array(&env, skips) {
+        let skips_arr = match read_long_array(&env, skips) {
             Ok(v) => v,
             Err(_) => return 0,
         };
-        let last_played = match read_long_array(&env, last_played) {
+        let last_played_arr = match read_long_array(&env, last_played) {
             Ok(v) => v,
             Err(_) => return 0,
         };
-        let artist_ids = match read_long_array(&env, artist_ids) {
+        let artist_ids_arr = match read_long_array(&env, artist_ids) {
             Ok(v) => v,
             Err(_) => return 0,
         };
-        let genre_ids = match read_long_array(&env, genre_ids) {
+        let genre_ids_arr = match read_long_array(&env, genre_ids) {
             Ok(v) => v,
             Err(_) => return 0,
         };
-        let durations = match read_long_array(&env, durations) {
+        let durations_arr = match read_long_array(&env, durations) {
             Ok(v) => v,
             Err(_) => return 0,
         };
-        let n = song_ids.len();
-        if plays.len() != n || skips.len() != n || last_played.len() != n
-            || artist_ids.len() != n || genre_ids.len() != n || durations.len() != n
+        let n = song_ids_arr.len();
+        if plays_arr.len() != n || skips_arr.len() != n || last_played_arr.len() != n
+            || artist_ids_arr.len() != n || genre_ids_arr.len() != n || durations_arr.len() != n
         {
             return 0;
         }
@@ -1237,15 +1348,15 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_smartShuffleCreate(
         let mut stats = Vec::with_capacity(n);
         let mut level_stats: HashMap<String, LevelStats> = HashMap::new();
         for i in 0..n {
-            let sid = song_ids[i];
-            let plays_i = plays[i];
-            let skips_i = skips[i];
+            let sid = song_ids_arr[i];
+            let plays_i = plays_arr[i];
+            let skips_i = skips_arr[i];
             let fav = fav_buf[i] != 0;
-            let lp = last_played[i];
-            let aid = artist_ids[i];
-            let gid = genre_ids[i];
-            let dur = durations[i];
-            stats.push(bm_core::smart_shuffle::SongStats {
+            let lp = last_played_arr[i];
+            let aid = artist_ids_arr[i];
+            let gid = genre_ids_arr[i];
+            let dur = durations_arr[i];
+            stats.push(SongStats {
                 song_id: sid,
                 plays: plays_i,
                 skips: skips_i,
@@ -1267,15 +1378,50 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_smartShuffleCreate(
             entry.song_count += 1;
         }
 
-        let order = bm_core::smart_shuffle::SmartShuffleOrder::build(&stats, &level_stats);
+        let order = SmartShuffleOrder::build(&stats, &level_stats);
         let handle = SMART_NEXT_HANDLE.fetch_add(1, Ordering::SeqCst);
         match SMART_SHUFFLES.lock() {
             Ok(mut guard) => {
                 guard.insert(handle, order);
-                handle
             }
-            Err(_) => 0,
+            Err(_) => return 0,
         }
+        handle
+    })
+}
+
+/// Build a smart shuffle order and return the reordered indices as a
+/// `jintArray`. No handle is created — this is a one-shot computation.
+#[no_mangle]
+pub extern "C" fn Java_com_mardous_booming_rust_RustLib_smartShuffleBuild(
+    mut env: JNIEnv,
+    _class: JClass,
+    song_ids: jni::sys::jlongArray,
+    plays: jni::sys::jlongArray,
+    skips: jni::sys::jlongArray,
+    favorited: jbooleanArray,
+    last_played: jni::sys::jlongArray,
+    artist_ids: jni::sys::jlongArray,
+    genre_ids: jni::sys::jlongArray,
+    durations: jni::sys::jlongArray,
+) -> jintArray {
+    guarded!(std::ptr::null_mut(), {
+        let order_arr = match build_smart_shuffle_order(
+            &mut env,
+            song_ids, plays, skips, favorited, last_played,
+            artist_ids, genre_ids, durations,
+        ) {
+            Ok(arr) => arr,
+            Err(()) => return std::ptr::null_mut(),
+        };
+        let array = match env.new_int_array(order_arr.len() as i32) {
+            Ok(a) => a,
+            Err(_) => return std::ptr::null_mut(),
+        };
+        if env.set_int_array_region(&array, 0, &order_arr).is_err() {
+            return std::ptr::null_mut();
+        }
+        array.into_raw() as jintArray
     })
 }
 
@@ -1336,15 +1482,3 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_smartShuffleLast(
 ) -> jint {
     with_smart_shuffle(handle, |o| o.last_index())
 }
-
-fn with_smart_shuffle<R: Default>(handle: jlong, f: impl FnOnce(&bm_core::smart_shuffle::SmartShuffleOrder) -> R) -> R {
-    let guard = match SMART_SHUFFLES.lock() {
-        Ok(g) => g,
-        Err(_) => return R::default(),
-    };
-    match guard.get(&handle) {
-        Some(order) => f(order),
-        None => R::default(),
-    }
-}
-

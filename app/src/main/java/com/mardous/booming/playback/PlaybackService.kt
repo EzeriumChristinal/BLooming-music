@@ -94,6 +94,7 @@ import com.mardous.booming.util.PlayOnStartupMode
 import com.mardous.booming.playback.rust.RustMediaSourceFactory
 import com.mardous.booming.rust.RustLibrary
 import com.mardous.booming.rust.createShuffleOrder
+import com.mardous.booming.rust.createSmartShuffleOrder
 import com.mardous.booming.util.Preferences
 import com.mardous.booming.util.Preferences.requireString
 import com.mardous.booming.util.QUEUE_NEXT_MODE
@@ -102,6 +103,7 @@ import com.mardous.booming.util.SEEK_INTERVAL
 import com.mardous.booming.util.STOP_WHEN_CLOSED_FROM_RECENTS
 import com.mardous.booming.util.SongPlayCountHelper
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.Job
@@ -880,7 +882,11 @@ class PlaybackService :
                     val exoPlayer = this.player.exoPlayer
                     // Keep the staged start index while the queue is empty.
                     if (exoPlayer.mediaItemCount > 0) {
-                        exoPlayer.applyRandomShuffleOrder()
+                        if (Preferences.isSmartShuffleEnabled && Preferences.isRustLibraryEnabled) {
+                            serviceScope.launch(IO) { applySmartShuffleOrder() }
+                        } else {
+                            exoPlayer.applyRandomShuffleOrder()
+                        }
                     }
                 }
             }
@@ -955,6 +961,76 @@ class PlaybackService :
 
     private fun toggleShuffle() {
         player.shuffleModeEnabled = !player.shuffleModeEnabled
+        if (player.shuffleModeEnabled && Preferences.isSmartShuffleEnabled && Preferences.isRustLibraryEnabled) {
+            serviceScope.launch(IO) { applySmartShuffleOrder() }
+        }
+    }
+
+    /**
+     * Builds a Rust smart shuffle order from the current queue's per-song stats
+     * and applies it to the player. Falls back to the random order if stats
+     * cannot be gathered or the Rust engine returns no result.
+     */
+    private suspend fun applySmartShuffleOrder() {
+        val mediaItems = player.mediaItems
+        if (mediaItems.isEmpty()) return
+
+        val songIds = mediaItems.mapNotNull { it.mediaId.toLongOrNull() }
+        if (songIds.isEmpty()) return
+
+        val songs = withContext(Dispatchers.IO) {
+            songIds.mapNotNull { id -> repository.songById(id) }
+        }
+        if (songs.isEmpty()) return
+
+        // Batch lookup of play counts.
+        val playCountEntities = withContext(Dispatchers.IO) {
+            repository.findSongsInPlayCount(songs)
+        }
+        val playCountMap = playCountEntities.associateBy { it.id }
+
+        val favoriteIds = withContext(Dispatchers.IO) {
+            repository.findSongsInFavorites(songs)
+        }
+        val favoriteSet = favoriteIds.map { it.id }.toSet()
+
+        val n = songs.size
+        val songIdsArr = LongArray(n)
+        val playsArr = LongArray(n)
+        val skipsArr = LongArray(n)
+        val favoritedArr = BooleanArray(n)
+        val lastPlayedArr = LongArray(n)
+        val artistIdsArr = LongArray(n)
+        val genreIdsArr = LongArray(n)
+        val durationsArr = LongArray(n)
+
+        for ((i, song) in songs.withIndex()) {
+            songIdsArr[i] = song.id
+            val pc = playCountMap[song.id]
+            playsArr[i] = pc?.playCount?.toLong() ?: 0L
+            skipsArr[i] = pc?.skipCount?.toLong() ?: 0L
+            lastPlayedArr[i] = pc?.timePlayed ?: 0L
+            favoritedArr[i] = song.id in favoriteSet
+            artistIdsArr[i] = song.artistId
+            // Genre IDs: use a stable hash of the genre name as a level key.
+            genreIdsArr[i] = song.genreName?.let { it.hashCode().toLong() } ?: 0L
+            durationsArr[i] = song.duration
+        }
+
+        val order = createSmartShuffleOrder(
+            songIds = songIdsArr,
+            plays = playsArr,
+            skips = skipsArr,
+            favorited = favoritedArr,
+            lastPlayed = lastPlayedArr,
+            artistIds = artistIdsArr,
+            genreIds = genreIdsArr,
+            durations = durationsArr,
+            seed = kotlin.random.Random.nextLong(),
+            useRust = true,
+        )
+
+        player.exoPlayer.applyShuffleOrder(order)
     }
 
     private fun cycleRepeat() {

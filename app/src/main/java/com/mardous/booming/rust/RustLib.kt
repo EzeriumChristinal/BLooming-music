@@ -82,6 +82,18 @@ object RustLib {
     external fun songsByIds(ids: LongArray): String
     external fun songByPath(path: String): String
 
+    // Smart shuffle: one-shot computation returning reordered indices.
+    external fun smartShuffleBuild(
+        songIds: LongArray,
+        plays: LongArray,
+        skips: LongArray,
+        favorited: BooleanArray,
+        lastPlayed: LongArray,
+        artistIds: LongArray,
+        genreIds: LongArray,
+        durations: LongArray,
+    ): IntArray?
+
     // Models
 
     data class RustSong(
