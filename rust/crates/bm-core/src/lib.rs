@@ -20,6 +20,7 @@ pub mod queue;
 pub mod replaygain;
 pub mod scanner;
 pub mod shuffle;
+pub mod smart_shuffle;
 pub mod sort;
 
 pub use db::Database;

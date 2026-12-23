@@ -307,13 +307,13 @@ class ArtistDetailFragment : AbsMainActivityFragment(R.layout.fragment_artist_de
         loadBiography(artist.name)
 
         songHeaderAdapter.updateTitle(songText)
-        songAdapter.dataSet = artist.sortedSongs
+        songAdapter.dataSet = artist.sortedSongs.filter { !it.isSingle }
 
         albumHeaderAdapter.updateTitle(albumText)
-        albumGridAdapter.dataSet = artist.sortedAlbums
+        albumGridAdapter.dataSet = artist.sortedAlbums.filter { !it.isSingle }
 
         albumHorizontalAdapter.updateTitle(albumText)
-        (albumHorizontalAdapter.innerAdapter as SimpleAlbumAdapter).dataSet = artist.sortedAlbums
+        (albumHorizontalAdapter.innerAdapter as SimpleAlbumAdapter).dataSet = artist.sortedAlbums.filter { !it.isSingle }
 
         val singles = with(AlbumSortMode.ArtistAlbums) { artist.albums.filter { it.isSingle }.sorted() }
         (singlesAdapter.innerAdapter as SimpleAlbumAdapter).dataSet = singles

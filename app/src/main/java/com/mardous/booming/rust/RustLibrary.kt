@@ -77,7 +77,7 @@ class RustLibrary(context: Context) {
 
     // Queries mapped to the app's Song model
 
-    private fun RustLib.RustSong.toSong(): Song = Song(
+    private fun RustLib.RustSong.toSong(isSingle: Boolean = false): Song = Song(
         id = id,
         data = path,
         title = title,
@@ -94,6 +94,7 @@ class RustLibrary(context: Context) {
         albumArtistName = albumArtist,
         genreName = genres.firstOrNull(),
         resolvedFromFile = true,
+        isSingle = isSingle,
     )
 
     suspend fun allSongs(): List<Song> = RustLib.allSongs().map { it.toSong() }
@@ -246,7 +247,8 @@ class RustLibrary(context: Context) {
         val sorted = rustSongs.sortedWith(
             compareBy<RustLib.RustSong> { it.disc }.thenBy { it.track }
         )
-        val songs = sorted.map { it.toSong() }
+        val isSingle = rustSongs.size == 1
+        val songs = sorted.map { it.toSong(isSingle = isSingle) }
         var artistName: String? = null
         var albumArtistName: String? = null
         var minYear = Int.MAX_VALUE

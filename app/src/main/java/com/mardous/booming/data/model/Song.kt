@@ -50,7 +50,8 @@ open class Song(
     open val albumArtistName: String?,
     open val genreName: String?,
     open val volumeName: String? = null,
-    open val resolvedFromFile: Boolean = false
+    open val resolvedFromFile: Boolean = false,
+    open val isSingle: Boolean = false
 ) : Parcelable, FileSystemItem {
 
     open val uri: Uri
@@ -102,7 +103,8 @@ open class Song(
         song.albumArtistName,
         song.genreName,
         song.volumeName,
-        song.resolvedFromFile
+        song.resolvedFromFile,
+        song.isSingle
     )
 
     fun copy(resolvedFromFile: Boolean): Song {

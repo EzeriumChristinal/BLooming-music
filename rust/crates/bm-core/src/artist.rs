@@ -34,7 +34,7 @@ fn separator_regex() -> &'static Regex {
         // Order matters: longest/most specific first.
         // s+ boundaries keep "AC/DC" and "24/7" intact.
         Regex::new(
-            r"(?i)s+(?:feat.?|ft.?|featuring|with|vs.?|and|&|x|/)s+|s*[,;]s*",
+            r"(?i)\s+(?:feat.?|ft.?|featuring|with|vs.?|and|&|x|/)\s+|\s*[,;]\s*",
         )
         .unwrap()
     })
@@ -100,7 +100,7 @@ fn canonical_artist_name(name: &str) -> String {
 pub fn primary_artist(raw: &str) -> String {
     static FEAT_RE: OnceLock<Regex> = OnceLock::new();
     let re = FEAT_RE.get_or_init(|| {
-        Regex::new(r"(?i)s+(?:feat.?|ft.?|featuring)s+").unwrap()
+        Regex::new(r"(?i)\s+(?:feat.?|ft.?|featuring)\s+").unwrap()
     });
     let head = re.split(raw.trim()).next().unwrap_or(raw).trim();
     if head.is_empty() {
