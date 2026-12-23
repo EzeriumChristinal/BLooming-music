@@ -1,6 +1,8 @@
-# Booming Music (fork)
+# BLooming music
 
-This fork of Booming Music is an Android music player. It scans music files directly from the filesystem instead of relying on MediaStore, decodes audio with the symphonia decoder, and keeps a Rust core for library indexing, tag reading, cover art, shuffle order, sorting, queue management, and color palette extraction.
+a fork of Booming Music
+
+BLooming music is an Android music player. It scans music files directly from the filesystem instead of relying on MediaStore, decodes audio with the symphonia decoder, and keeps a Rust core for library indexing, tag reading, cover art, shuffle order, sorting, queue management, and color palette extraction.
 
 ## What it does
 
@@ -104,6 +106,19 @@ Numbers vary with hardware and concurrent load; measure with `cargo bench -p bm-
 - Cover cache: content-addressable disk cache (FNV-1a keys) with a 100 MiB byte cap and smallest-file-first eviction; palette extraction runs off the main thread with per-image caching.
 - Decode in Rust: symphonia decodes directly to s16 PCM with ReplayGain applied on the Rust side, avoiding a float-array copy across the JNI boundary.
 - UI scale: a density-DPI slider applies immediately without restart.
+
+## Credits
+
+BLooming music builds on these projects:
+
+- [Booming Music](https://github.com/mardous/BoomingMusic) — upstream Android music player this fork is based on (GPL-3.0-only)
+- [symphonia](https://github.com/pdelaisse/symphonia) — audio decoder used by the Rust core
+- [lofty](https://github.com/Acce/lofty) — audio tag reading
+- [rusqlite](https://github.com/rusqlite/rusqlite) — SQLite storage for the library index
+- [Jetpack Compose](https://developer.android.com/develop/ui/compose) — UI toolkit
+- [Koin](https://insert-koin.io/) — dependency injection
+- [Coil](https://coil-kt.github.io/coil/) — image loading for cover art
+- [Android Media3 / ExoPlayer](https://developer.android.com/media/media3) — playback pipeline
 
 ## License
 
