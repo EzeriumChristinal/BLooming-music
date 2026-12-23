@@ -2,7 +2,7 @@
 
 a fork of Booming Music
 
-BLooming music is an Android music player. It scans music files directly from the filesystem instead of relying on MediaStore, decodes audio with the symphonia decoder, and keeps a Rust core for library indexing, tag reading, cover art, shuffle order, sorting, queue management, and color palette extraction.
+BLooming music scans music files directly from the filesystem, decodes audio with symphonia, and keeps a Rust core for library indexing, tag reading, cover art, shuffle order, sorting, queue management, and palette extraction.
 
 ## What it does
 
@@ -25,7 +25,6 @@ The project uses Gradle with Kotlin for the app and Rust for the core engine.
 The app has three product flavors:
 
 | Flavor | Network features | Built-in updater | Lyrically provider |
-|--------|-----------------|------------------|-------------------|
 | github | On | On | On |
 | fdroid | Off | Off | On |
 | playstore | On | Off | Off |
@@ -76,13 +75,13 @@ The core is opt-in. When disabled, the app falls back to MediaStore-backed repos
 
 The app uses Jetpack Compose for the UI and Koin for dependency injection. The Rust core owns the library index in a SQLite database, and the Kotlin layer queries it through JNI.
 
-Audio decoding happens in Rust. Decoded PCM samples are converted to 16-bit signed integers on the Rust side before crossing the JNI boundary, avoiding a float array copy on the app side.
+Audio decoding happens in Rust. PCM samples convert to 16-bit signed integers before crossing the JNI boundary, avoiding a float array copy on the app side.
 
 Cover art is served through a custom ContentProvider (CoverProvider) that extracts embedded pictures or folder art and caches them to disk.
 
 ## Performance
 
-The Rust port targets responsiveness on large libraries: scanning and indexing stay off the UI thread, SQLite queries are batched (multi-VALUES INSERT, single transaction, RETURNING id), and read queries compute grouping in SQL instead of loading every song into Kotlin.
+The Rust port targets responsiveness on large libraries: scanning and indexing stay off the UI thread; SQLite queries batch in one transaction with RETURNING id; read queries compute grouping in SQL instead of loading every song into Kotlin.
 
 Representative criterion benchmarks (in-isolation averages over 5+ runs, 1000-song index):
 
@@ -95,15 +94,15 @@ Representative criterion benchmarks (in-isolation averages over 5+ runs, 1000-so
 | scanner/scan_cold | ~827 µs |
 | scanner/scan_warm | ~59 µs |
 
-Numbers vary with hardware and concurrent load; measure with `cargo bench -p bm-core --bench engine` on your machine.
+Numbers vary with hardware and concurrent load. Run `cargo bench -p bm-core --bench engine` on your machine.
 
 ### What changed vs. upstream MediaStore path
 
-- Independent scanner: walks configured filesystem roots directly (no MediaStore dependency), so the library is indexed even on devices/storage MediaStore doesn't surface.
-- Multi-artist/multi-genre: each song is indexed under every credited artist and genre, split on feat/ft/featuring/with/vs/and/&/x/ and comma/semicolon separators, preserving aggregate names like "Various Artists".
-- SQL-side grouping: artist/genre/year listings are computed in SQLite (GROUP BY/HAVING) rather than loading all songs into memory and grouping in Kotlin — no frame queue while scrolling a huge library.
-- Batched upserts: songs are inserted in one multi-VALUES statement inside a single transaction with RETURNING id, avoiding per-song UPDATEs and SELECTs.
-- Cover cache: content-addressable disk cache (FNV-1a keys) with a 100 MiB byte cap and smallest-file-first eviction; palette extraction runs off the main thread with per-image caching.
+- Independent scanner walks configured filesystem roots directly without MediaStore, so the library indexes even on storage MediaStore doesn't surface.
+- Multi-artist/multi-genre indexes each song under every credited artist and genre, split on feat/ft/featuring/with/vs/and/&/x/ and comma/semicolon separators, preserving aggregate names like "Various Artists".
+- SQL-side grouping computes artist/genre/year listings in SQLite (GROUP BY/HAVING) rather than loading all songs into Kotlin, so scrolling a huge library never queues frames.
+- Batched upserts insert songs in one multi-VALUES statement inside a single transaction with RETURNING id, avoiding per-song UPDATEs and SELECTs.
+- Cover cache uses content-addressable disk storage (FNV-1a keys) with a 100 MiB byte cap and smallest-file-first eviction; palette extraction runs off the main thread with per-image caching.
 - Decode in Rust: symphonia decodes directly to s16 PCM with ReplayGain applied on the Rust side, avoiding a float-array copy across the JNI boundary.
 - UI scale: a density-DPI slider applies immediately without restart.
 
