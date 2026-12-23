@@ -125,7 +125,8 @@ open class Song(
             albumArtistName = albumArtistName,
             genreName = genreName,
             volumeName = volumeName,
-            resolvedFromFile = resolvedFromFile
+            resolvedFromFile = resolvedFromFile,
+            isSingle = isSingle
         )
     }
 
@@ -170,7 +171,8 @@ open class Song(
         if (title != song.title) return false
         if (albumArtistName != song.albumArtistName) return false
         if (genreName != song.genreName) return false
-        return volumeName == song.volumeName
+        if (volumeName != song.volumeName) return false
+        return isSingle == song.isSingle
     }
 
     override fun hashCode(): Int {
@@ -190,7 +192,8 @@ open class Song(
             artistName,
             albumArtistName,
             genreName,
-            volumeName
+            volumeName,
+            isSingle
         )
     }
 
