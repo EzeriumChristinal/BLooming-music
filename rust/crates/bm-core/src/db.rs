@@ -298,7 +298,7 @@ impl Database {
             artist_id_map.insert(name.clone(), id);
         }
 
-        // 3c. Upsert all distinct genres in a single statement, then resolve
+        // 4. Upsert all distinct genres in a single statement, then resolve
         // any names that already existed (same COLLATE NOCASE collapsing as artists).
         let mut genre_sql = String::from("INSERT INTO genres (name)\nVALUES ");
         let mut genre_params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();

@@ -30,9 +30,7 @@ object RustLib {
         System.loadLibrary("bm_jni")
     }
 
-    // ------------------------------------------------------------------
     // Raw JNI surface
-    // ------------------------------------------------------------------
 
     external fun openDatabase(path: String): Int
     external fun closeDatabase()
@@ -84,9 +82,7 @@ object RustLib {
     external fun songsByIds(ids: LongArray): String
     external fun songByPath(path: String): String
 
-    // ------------------------------------------------------------------
     // Models
-    // ------------------------------------------------------------------
 
     data class RustSong(
         val id: Long,
@@ -150,9 +146,7 @@ object RustLib {
         val secondaryText: Int,
     )
 
-    // ------------------------------------------------------------------
     // JSON parsing
-    // ------------------------------------------------------------------
 
     private fun parseSongs(json: String): List<RustSong> {
         val array = JSONArray(json)
@@ -236,9 +230,7 @@ object RustLib {
         }
     }
 
-    // ------------------------------------------------------------------
     // Lifecycle
-    // ------------------------------------------------------------------
 
     /** Open the Rust library database inside the app's private storage. */
     fun openDatabase(context: Context): Boolean {

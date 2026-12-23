@@ -32,9 +32,7 @@ use jni::sys::{jboolean, jbyteArray, jdouble, jfloat, jfloatArray, jint, jintArr
 use jni::JNIEnv;
 use serde_json::{json, Value};
 
-// ---------------------------------------------------------------------------
 // Global state
-// ---------------------------------------------------------------------------
 
 static DB: Mutex<Option<Database>> = Mutex::new(None);
 static DB_PATH: Mutex<Option<String>> = Mutex::new(None);
@@ -44,9 +42,7 @@ static SHUFFLES: LazyLock<Mutex<HashMap<i64, ImprovedShuffleOrder>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static NEXT_HANDLE: AtomicI64 = AtomicI64::new(1);
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 fn get_string_arg(env: &mut JNIEnv, value: &JString) -> Result<String, ()> {
     env.get_string(value)
@@ -110,9 +106,7 @@ macro_rules! guarded {
     }};
 }
 
-// ---------------------------------------------------------------------------
 // Database lifecycle
-// ---------------------------------------------------------------------------
 
 #[no_mangle]
 pub extern "C" fn Java_com_mardous_booming_rust_RustLib_openDatabase(
@@ -150,9 +144,7 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_closeDatabase(
     }
 }
 
-// ---------------------------------------------------------------------------
 // Scanning
-// ---------------------------------------------------------------------------
 
 /// The JNI `scan` entry point deliberately dereferences raw JNI pointers
 /// (`jobjectArray` from the VM). This is safe because the references come from
@@ -228,9 +220,7 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_songCount(
         .unwrap_or(0) as jlong
 }
 
-// ---------------------------------------------------------------------------
 // Queries (JSON strings)
-// ---------------------------------------------------------------------------
 
 #[no_mangle]
 pub extern "C" fn Java_com_mardous_booming_rust_RustLib_querySongs(
@@ -493,9 +483,7 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_songsByAlbum(
     })
 }
 
-// ---------------------------------------------------------------------------
 // Cover art
-// ---------------------------------------------------------------------------
 
 #[no_mangle]
 pub extern "C" fn Java_com_mardous_booming_rust_RustLib_coverForSong(
@@ -726,9 +714,7 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_decodeSeek(
     with_decoder(handle, |d| d.seek_time(seconds).unwrap_or(-1.0))
 }
 
-// ---------------------------------------------------------------------------
 // Shuffle order engine
-// ---------------------------------------------------------------------------
 
 fn with_shuffle<R: Default>(handle: jlong, f: impl FnOnce(&ImprovedShuffleOrder) -> R) -> R {
     let guard = match SHUFFLES.lock() {

@@ -19,9 +19,9 @@ pub const FOLDER_ART_NAMES: &[&str] = &[
 /// Folder-art file stems matched case-insensitively.
 const FOLDER_ART_STEMS: &[&str] = &["cover", "folder", "album", "artwork", "front"];
 
-/// Maximum cover cache size in bytes (100 MiB). Oldest files are evicted
-    /// first when the limit is exceeded.
-    const COVER_CACHE_MAX_BYTES: u64 = 100 * 1024 * 1024;
+/// Maximum cover cache size in bytes (100 MiB).
+/// Oldest files are evicted first when the limit is exceeded.
+const COVER_CACHE_MAX_BYTES: u64 = 100 * 1024 * 1024;
 
 fn cache_key(path: &Path) -> String {
     // Deterministic FNV-1a 64-bit hash over (path, size, mtime).

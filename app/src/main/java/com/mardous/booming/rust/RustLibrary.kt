@@ -75,9 +75,7 @@ class RustLibrary(context: Context) {
     suspend fun reload(force: Boolean = true): Int =
         if (ensureOpen()) RustLib.scanLibrary(scanRoots(), force) else -1
 
-    // ------------------------------------------------------------------
     // Queries mapped to the app's Song model
-    // ------------------------------------------------------------------
 
     private fun RustLib.RustSong.toSong(): Song = Song(
         id = id,
@@ -110,13 +108,9 @@ class RustLibrary(context: Context) {
 
     suspend fun songByPath(path: String): Song? = RustLib.getSongByPath(path)?.toSong()
 
-    // ------------------------------------------------------------------
     // Album / artist / genre models built from the Rust index
-    // ------------------------------------------------------------------
 
-    // Multi-artist splitting mirrors the Rust scanner (artist.rs): split on
-    // feat/ft/featuring/with/vs/and/&/x// and comma/semicolon separators,
-    // preserving known aggregate names.
+    // Splits multi-artist tag strings into individual names.
     private val artistSeparatorRegex = Regex(
         "(?i)\\s+(?:feat\\.?|ft\\.?|featuring|with|vs\\.?|and|&|x|/)\\s+|\\s*[,;]\\s*"
     )
@@ -136,7 +130,7 @@ class RustLibrary(context: Context) {
         return parts.ifEmpty { listOf(trimmed) }
     }
 
-    /** All indexed albums, mirroring splitIntoAlbums semantics. */
+    /** All indexed albums. */
     suspend fun rustAlbums(): List<Album> {
         val albums = albumsFromRustSongs(RustLib.allSongs())
             .filter { it.songCount >= Preferences.minimumSongCountForAlbum }
@@ -247,7 +241,7 @@ class RustLibrary(context: Context) {
             albumFromRustSongs(albumId, songs)
         }
 
-    /** Mirror of RealAlbumRepository.getAlbumFromSongs over Rust index rows. */
+    /** Builds an Album from Rust song rows. */
     private fun albumFromRustSongs(albumId: Long, rustSongs: List<RustLib.RustSong>): Album {
         val sorted = rustSongs.sortedWith(
             compareBy<RustLib.RustSong> { it.disc }.thenBy { it.track }
