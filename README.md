@@ -25,17 +25,22 @@ The project uses Gradle with Kotlin for the app and Rust for the core engine.
 App has three product flavors:
 
 | Flavor | Network features | Built-in updater | Lyrically provider |
+| --- | --- | --- | --- |
 | github | On | On | On |
 | fdroid | Off | Off | On |
 | playstore | On | Off | Off |
 
 Build debug APK:
 
+```
 ./gradlew assembleGithubDebug
+```
 
 Build release APK:
 
+```
 ./gradlew assembleGithubRelease
+```
 
 Release signing requires a keystore. Set KEYSTORE_FILE, KEY_ALIAS, KEY_PASSWORD & STORE_PASSWORD environment variables, or create a keystore.properties file in the project root.
 
