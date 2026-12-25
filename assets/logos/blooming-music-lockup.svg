@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="360" viewBox="0 0 1120 360" fill="none">
+  <title>BLooming Music — horizontal logo</title>
+  <desc>App symbol paired with a clean BLooming Music wordmark.</desc>
+  <defs>
+    <linearGradient id="tile" x1="34" y1="22" x2="306" y2="334" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#20205F"/><stop offset="1" stop-color="#10142F"/>
+    </linearGradient>
+    <linearGradient id="petalA" x1="100" y1="70" x2="225" y2="220" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#46E6D0"/><stop offset="1" stop-color="#26BFD6"/>
+    </linearGradient>
+    <linearGradient id="petalB" x1="240" y1="85" x2="135" y2="250" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#68A1FF"/><stop offset="1" stop-color="#4773F4"/>
+    </linearGradient>
+    <linearGradient id="petalC" x1="240" y1="280" x2="100" y2="140" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8A79FF"/><stop offset="1" stop-color="#5C62ED"/>
+    </linearGradient>
+    <linearGradient id="petalD" x1="85" y1="260" x2="225" y2="115" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#36C9D4"/><stop offset="1" stop-color="#438BFA"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(20 20)">
+    <rect width="320" height="320" rx="78" fill="url(#tile)"/>
+    <path d="M160 151C134 134 88 102 94 69C100 40 136 38 155 63C174 84 168 123 160 151Z" fill="url(#petalA)"/>
+    <path d="M169 160C186 134 218 88 251 94C280 100 282 136 257 155C236 174 197 168 169 160Z" fill="url(#petalB)"/>
+    <path d="M160 169C186 186 232 218 226 251C220 280 184 282 165 257C146 236 152 197 160 169Z" fill="url(#petalC)"/>
+    <path d="M151 160C134 186 102 232 69 226C40 220 38 184 63 165C84 146 123 152 151 160Z" fill="url(#petalD)"/>
+    <g fill="#FFF"><rect x="131" y="140" width="15" height="40" rx="7.5"/><rect x="152" y="125" width="15" height="70" rx="7.5"/><rect x="173" y="140" width="15" height="40" rx="7.5"/></g>
+  </g>
+  <text x="390" y="183" fill="#17183F" font-family="Inter, Manrope, Arial, sans-serif" font-size="104" font-weight="750" letter-spacing="-5">BLooming</text>
+  <text x="398" y="252" fill="#66708A" font-family="Inter, Manrope, Arial, sans-serif" font-size="40" font-weight="600" letter-spacing="12">MUSIC</text>
+</svg>

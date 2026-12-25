@@ -19,8 +19,8 @@ use crate::replaygain::ReplayGain;
 
 /// Audio file extensions the scanner picks up.
 pub const AUDIO_EXTENSIONS: &[&str] = &[
-    "mp3", "flac", "m4a", "mp4", "aac", "ogg", "opus", "wav", "wv", "ape", "aif", "aiff",
-    "wma", "alac", "mka", "mid", "midi", "aax",
+    "mp3", "flac", "m4a", "mp4", "aac", "ogg", "opus", "wav", "wv", "ape", "aif", "aiff", "wma",
+    "alac", "mka", "mid", "midi", "aax",
 ];
 
 pub fn is_audio_file(path: &Path) -> bool {
@@ -54,12 +54,7 @@ fn push_unique(vec: &mut Vec<String>, value: String) {
 
 fn parse_u32_prefix(value: &str) -> Option<u32> {
     // Tags often store "3/12" (track/disc) or "2021-05-04" (year).
-    value
-        .split(['/', '-'])
-        .next()?
-        .trim()
-        .parse()
-        .ok()
+    value.split(['/', '-']).next()?.trim().parse().ok()
 }
 
 /// Read tags from an already-open reader using lofty.
@@ -67,7 +62,10 @@ fn parse_u32_prefix(value: &str) -> Option<u32> {
 /// The caller owns the reader and must seek it back to the start before reuse
 /// (e.g. by symphonia). Lets the scanner open each file once for both lofty
 /// tags and symphonia duration.
-pub(crate) fn read_tags_from<R: Read + Seek>(reader: &mut R, file_type: FileType) -> anyhow::Result<RawTags> {
+pub(crate) fn read_tags_from<R: Read + Seek>(
+    reader: &mut R,
+    file_type: FileType,
+) -> anyhow::Result<RawTags> {
     let probe = Probe::with_file_type(reader, file_type);
     let tagged = probe.read()?;
     let mut out = RawTags::default();
@@ -147,7 +145,10 @@ pub fn read_tags(path: &Path) -> anyhow::Result<RawTags> {
 fn parse_gain_db(value: &str) -> Option<f32> {
     let s = value.trim();
     // Strip a case-insensitive trailing "dB" unit.
-    let s = if s.len() >= 2 && s.get(s.len() - 2..).is_some_and(|tail| tail.eq_ignore_ascii_case("dB")) {
+    let s = if s.len() >= 2
+        && s.get(s.len() - 2..)
+            .is_some_and(|tail| tail.eq_ignore_ascii_case("dB"))
+    {
         &s[..s.len() - 2]
     } else {
         s
@@ -301,8 +302,7 @@ pub fn title_from_file_name(name: &str) -> String {
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| name.to_string());
     static LEADING: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    let re = LEADING
-        .get_or_init(|| regex::Regex::new(r"^\s*\d{1,3}\s*[-._ ]+\s*").unwrap());
+    let re = LEADING.get_or_init(|| regex::Regex::new(r"^\s*\d{1,3}\s*[-._ ]+\s*").unwrap());
     re.replace(&stem, "").trim().to_string()
 }
 

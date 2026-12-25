@@ -16,7 +16,13 @@ use crate::db::{Database, ScanStats};
 use crate::metadata::{is_audio_file, probe_duration_ms_from_file, read_tags_from, song_from_file};
 
 /// How many songs to accumulate before flushing a batch upsert.
-const BATCH_SIZE: usize = 5_000;
+///
+/// Kept small (64) because `Database::upsert_songs` binds ~14 variables per
+/// song in a single multi-VALUES statement, and SQLite's default bound-variable
+/// limit is 999 (64 * 14 = 896). A larger batch would overflow the limit and
+/// fail mid-scan. Chunks still share one transaction per batch for fsync
+/// amortization.
+const BATCH_SIZE: usize = 64;
 
 /// A music root to scan, e.g. `/storage/emulated/0/Music`.
 #[derive(Debug, Clone)]
@@ -209,7 +215,14 @@ fn process_file(path: &Path, size: i64, mtime: i64) -> anyhow::Result<crate::mod
     };
     file.seek(SeekFrom::Start(0))?;
     let duration_ms = probe_duration_ms_from_file(ext, file).unwrap_or(0);
-    Ok(song_from_file(path, tags, duration_ms, now_secs(), mtime, size as u64))
+    Ok(song_from_file(
+        path,
+        tags,
+        duration_ms,
+        now_secs(),
+        mtime,
+        size as u64,
+    ))
 }
 
 #[cfg(test)]

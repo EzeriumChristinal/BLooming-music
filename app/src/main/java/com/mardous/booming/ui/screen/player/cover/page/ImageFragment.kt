@@ -20,7 +20,8 @@ import com.mardous.booming.R
 import com.mardous.booming.coil.songImage
 import com.mardous.booming.core.model.PaletteColor
 import com.mardous.booming.core.model.theme.NowPlayingScreen
-import com.mardous.booming.core.palette.PaletteProcessor
+import com.mardous.booming.rust.RustLib
+import com.mardous.booming.rust.toPaletteColor
 import com.mardous.booming.data.model.Song
 import com.mardous.booming.extensions.EXTRA_SONG
 import com.mardous.booming.extensions.requestView
@@ -119,7 +120,8 @@ class ImageFragment : Fragment() {
                     viewLifecycleOwner.lifecycleScope.launch {
                         val color = withContext(Dispatchers.Default) {
                             context?.let { fragmentCtx ->
-                                PaletteProcessor.getPaletteColor(fragmentCtx, result.image.toBitmap())
+                                RustLib.paletteFor(result.image.toBitmap())
+                                    ?.toPaletteColor(fragmentCtx)
                             }
                         }
                         if (isActive && color != null) {

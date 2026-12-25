@@ -30,11 +30,11 @@ const FAVORITE_BOOST: f64 = 0.3;
 const TEMPERATURE: f64 = 1.0;
 
 // Component weights (sum to 1.0).
-const W_LIKE: f64 = 0.40;   // Bayesian like probability
-const W_DECAY: f64 = 0.25;  // Time-decayed recency
-const W_FAV: f64 = 0.20;    // Favorite boost
+const W_LIKE: f64 = 0.40; // Bayesian like probability
+const W_DECAY: f64 = 0.25; // Time-decayed recency
+const W_FAV: f64 = 0.20; // Favorite boost
 const W_ARTIST: f64 = 0.10; // Hierarchical artist preference
-const W_GENRE: f64 = 0.05;  // Hierarchical genre preference
+const W_GENRE: f64 = 0.05; // Hierarchical genre preference
 
 // ---------------------------------------------------------------------------
 // Data structures
@@ -71,7 +71,7 @@ pub struct LevelStats {
 pub struct SmartShuffleOrder {
     song_ids: Vec<i64>,
     scores: Vec<f64>,
-    order: Vec<i32>,         // permutation: order[pos] = song_idx
+    order: Vec<i32>,          // permutation: order[pos] = song_idx
     index_in_order: Vec<i32>, // inverse: index_in_order[song_idx] = pos
     position: std::sync::atomic::AtomicI32,
 }
@@ -84,18 +84,21 @@ impl SmartShuffleOrder {
 
         for s in stats {
             // 1. Beta-binomial Bayesian shrinkage: posterior mean of like prob.
-            let like_prob = (ALPHA0 + s.plays as f64)
-                / (ALPHA0 + BETA0 + s.plays as f64 + s.skips as f64);
+            let like_prob =
+                (ALPHA0 + s.plays as f64) / (ALPHA0 + BETA0 + s.plays as f64 + s.skips as f64);
 
             // 2. Time-decayed playback history: exp(-lambda * days_ago).
-            let decay_score = s.last_played_ts.map(|ts| {
-                let days_ago = (now_secs() - ts / 1000) as f64 / 86400.0;
-                if days_ago <= 0.0 {
-                    1.0
-                } else {
-                    (-LAMBDA * days_ago).exp()
-                }
-            }).unwrap_or(0.0);
+            let decay_score = s
+                .last_played_ts
+                .map(|ts| {
+                    let days_ago = (now_secs() - ts / 1000) as f64 / 86400.0;
+                    if days_ago <= 0.0 {
+                        1.0
+                    } else {
+                        (-LAMBDA * days_ago).exp()
+                    }
+                })
+                .unwrap_or(0.0);
 
             // 3. Favorite preference boost.
             let fav_score = if s.favorited { FAVORITE_BOOST } else { 0.0 };
@@ -115,6 +118,16 @@ impl SmartShuffleOrder {
         }
 
         // Build order via temperature softmax + controlled exploration.
+        //
+        // Softmax weights depend only on the (fixed) scores, so precompute them
+        // once: the original recomputed `exp` for every remaining item on every
+        // iteration (O(n^2) expensive `exp` calls) and removed from a Vec
+        // (O(n^2) element shifts). Precomputed weights + swap_remove keep the
+        // same per-item pick probability (weight / total_weight is position-
+        // independent) while cutting the hot path to O(n) exp calls and O(1)
+        // removals.
+        let weights: Vec<f64> = scores.iter().map(|&s| (s / TEMPERATURE).exp()).collect();
+
         let mut rng = ShuffleRandom::new(
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -127,20 +140,16 @@ impl SmartShuffleOrder {
 
         while !remaining.is_empty() {
             let mut total_weight = 0.0f64;
-            let mut weights: Vec<f64> = Vec::with_capacity(remaining.len());
-
             for &idx in &remaining {
-                let w = (scores[idx] / TEMPERATURE).exp();
-                weights.push(w);
-                total_weight += w;
+                total_weight += weights[idx];
             }
 
             let pick_idx = if total_weight > 0.0 {
                 let r = rng.next_u64() as f64 / u64::MAX as f64 * total_weight;
                 let mut acc = 0.0f64;
                 let mut pick = remaining.len() - 1;
-                for (i, &w) in weights.iter().enumerate() {
-                    acc += w;
+                for (i, &idx) in remaining.iter().enumerate() {
+                    acc += weights[idx];
                     if acc >= r {
                         pick = i;
                         break;
@@ -151,7 +160,7 @@ impl SmartShuffleOrder {
                 rng.next_int(remaining.len() as i32) as usize
             };
 
-            final_order.push(remaining.remove(pick_idx) as i32);
+            final_order.push(remaining.swap_remove(pick_idx) as i32);
         }
 
         // Inverse mapping.
@@ -194,7 +203,8 @@ impl SmartShuffleOrder {
     }
 
     pub fn set_position(&self, value: i32) {
-        self.position.store(value, std::sync::atomic::Ordering::SeqCst);
+        self.position
+            .store(value, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Next song index after `index` in the order.
@@ -223,11 +233,17 @@ impl SmartShuffleOrder {
     }
 
     pub fn first_index(&self) -> i32 {
-        self.order.first().copied().unwrap_or(crate::shuffle::INDEX_UNSET)
+        self.order
+            .first()
+            .copied()
+            .unwrap_or(crate::shuffle::INDEX_UNSET)
     }
 
     pub fn last_index(&self) -> i32 {
-        self.order.last().copied().unwrap_or(crate::shuffle::INDEX_UNSET)
+        self.order
+            .last()
+            .copied()
+            .unwrap_or(crate::shuffle::INDEX_UNSET)
     }
 
     /// Score for a song at the given index.
@@ -238,10 +254,13 @@ impl SmartShuffleOrder {
 
 /// Hierarchical Bayesian mean for an artist/genre level.
 fn level_score(level_stats: &HashMap<String, LevelStats>, key: &str) -> f64 {
-    level_stats.get(key).map(|ls| {
-        (ALPHA0 + ls.total_plays as f64)
-            / (ALPHA0 + BETA0 + ls.total_plays as f64 + ls.total_skips as f64)
-    }).unwrap_or(0.5)
+    level_stats
+        .get(key)
+        .map(|ls| {
+            (ALPHA0 + ls.total_plays as f64)
+                / (ALPHA0 + BETA0 + ls.total_plays as f64 + ls.total_skips as f64)
+        })
+        .unwrap_or(0.5)
 }
 
 fn now_secs() -> i64 {
@@ -289,8 +308,7 @@ mod tests {
             favorited: false,
             ..Default::default()
         };
-        let score = (ALPHA0 + s.plays as f64)
-            / (ALPHA0 + BETA0 + s.plays as f64 + s.skips as f64);
+        let score = (ALPHA0 + s.plays as f64) / (ALPHA0 + BETA0 + s.plays as f64 + s.skips as f64);
         assert!((score - 0.5).abs() < 0.001);
     }
 
@@ -308,10 +326,10 @@ mod tests {
             skips: 10,
             ..Default::default()
         };
-        let like1 = (ALPHA0 + s1.plays as f64)
-            / (ALPHA0 + BETA0 + s1.plays as f64 + s1.skips as f64);
-        let like2 = (ALPHA0 + s2.plays as f64)
-            / (ALPHA0 + BETA0 + s2.plays as f64 + s2.skips as f64);
+        let like1 =
+            (ALPHA0 + s1.plays as f64) / (ALPHA0 + BETA0 + s1.plays as f64 + s1.skips as f64);
+        let like2 =
+            (ALPHA0 + s2.plays as f64) / (ALPHA0 + BETA0 + s2.plays as f64 + s2.skips as f64);
         assert!(like1 > like2);
     }
 
@@ -380,6 +398,9 @@ mod tests {
         let second = order.next_index(first);
         assert_ne!(second, crate::shuffle::INDEX_UNSET);
         assert_eq!(order.previous_index(second), first);
-        assert_eq!(order.next_index(order.last_index()), crate::shuffle::INDEX_UNSET);
+        assert_eq!(
+            order.next_index(order.last_index()),
+            crate::shuffle::INDEX_UNSET
+        );
     }
 }

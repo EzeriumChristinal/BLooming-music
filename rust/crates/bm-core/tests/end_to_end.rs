@@ -22,7 +22,12 @@ fn ffmpeg_available() -> bool {
 fn generate(dir: &Path, name: &str, freq: u32, codec_args: &[&str], metas: &[(&str, &str)]) {
     let mut cmd = Command::new("ffmpeg");
     cmd.args([
-        "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+        "-y",
+        "-loglevel",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
         &format!("sine=frequency={freq}:duration=2"),
     ]);
     cmd.args(codec_args);
@@ -126,12 +131,21 @@ fn end_to_end_real_formats() {
     // --- MP3: multi-artist splitting + multi-genre + track/year tags ---
     let mp3 = song_by_ext(&songs, "mp3");
     assert_eq!(mp3.title, "Song One");
-    assert_eq!(mp3.artists, vec!["Alpha", "Beta"], "artists: {:?}", mp3.artists);
+    assert_eq!(
+        mp3.artists,
+        vec!["Alpha", "Beta"],
+        "artists: {:?}",
+        mp3.artists
+    );
     assert_eq!(mp3.genres, vec!["Rock", "Pop"], "genres: {:?}", mp3.genres);
     assert_eq!(mp3.album, "Test Album");
     assert_eq!(mp3.track_number, 3);
     assert_eq!(mp3.year, 2024);
-    assert!(mp3.duration_ms > 1500 && mp3.duration_ms < 4000, "duration: {}", mp3.duration_ms);
+    assert!(
+        mp3.duration_ms > 1500 && mp3.duration_ms < 4000,
+        "duration: {}",
+        mp3.duration_ms
+    );
 
     // --- FLAC: comma-separated artists ---
     let flac = song_by_ext(&songs, "flac");
@@ -142,7 +156,12 @@ fn end_to_end_real_formats() {
     // --- OGG: featuring split, R&B genre kept intact ---
     let ogg = song_by_ext(&songs, "ogg");
     assert_eq!(ogg.title, "Song Three");
-    assert_eq!(ogg.artists, vec!["Epsilon", "Zeta"], "artists: {:?}", ogg.artists);
+    assert_eq!(
+        ogg.artists,
+        vec!["Epsilon", "Zeta"],
+        "artists: {:?}",
+        ogg.artists
+    );
     assert_eq!(ogg.genres, vec!["R&B"], "genres: {:?}", ogg.genres);
 
     // --- M4A: album artist ---
@@ -171,13 +190,37 @@ fn end_to_end_real_formats() {
 
     // --- ReplayGain tags (ID3 TXXX and Vorbis comments) ---
     let rg = bm_core::metadata::read_replaygain(&mp3.path).unwrap();
-    assert!((rg.track_gain + 6.5).abs() < 0.01, "track_gain {}", rg.track_gain);
-    assert!((rg.track_peak - 0.85).abs() < 0.01, "track_peak {}", rg.track_peak);
-    assert!((rg.album_gain + 3.0).abs() < 0.01, "album_gain {}", rg.album_gain);
-    assert!((rg.album_peak - 0.90).abs() < 0.01, "album_peak {}", rg.album_peak);
+    assert!(
+        (rg.track_gain + 6.5).abs() < 0.01,
+        "track_gain {}",
+        rg.track_gain
+    );
+    assert!(
+        (rg.track_peak - 0.85).abs() < 0.01,
+        "track_peak {}",
+        rg.track_peak
+    );
+    assert!(
+        (rg.album_gain + 3.0).abs() < 0.01,
+        "album_gain {}",
+        rg.album_gain
+    );
+    assert!(
+        (rg.album_peak - 0.90).abs() < 0.01,
+        "album_peak {}",
+        rg.album_peak
+    );
     let rg_flac = bm_core::metadata::read_replaygain(&flac.path).unwrap();
-    assert!((rg_flac.track_gain + 2.0).abs() < 0.01, "flac track_gain {}", rg_flac.track_gain);
-    assert!((rg_flac.track_peak - 0.75).abs() < 0.01, "flac track_peak {}", rg_flac.track_peak);
+    assert!(
+        (rg_flac.track_gain + 2.0).abs() < 0.01,
+        "flac track_gain {}",
+        rg_flac.track_gain
+    );
+    assert!(
+        (rg_flac.track_peak - 0.75).abs() < 0.01,
+        "flac track_peak {}",
+        rg_flac.track_peak
+    );
 
     // --- Symphonia decodes every format ---
     for song in &songs {
@@ -186,7 +229,11 @@ fn end_to_end_real_formats() {
         let samples = decoder
             .decode_all()
             .unwrap_or_else(|e| panic!("cannot decode {}: {e}", song.path.display()));
-        assert!(!samples.is_empty(), "{} decoded to no samples", song.path.display());
+        assert!(
+            !samples.is_empty(),
+            "{} decoded to no samples",
+            song.path.display()
+        );
         assert!(
             samples.iter().all(|s| s.is_finite()),
             "{} produced non-finite samples",

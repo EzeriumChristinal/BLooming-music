@@ -26,7 +26,11 @@ const HEAVY_ITERS: usize = 2; // keep low: symphonia codec init is slow
 fn make_song(n: usize) -> Song {
     Song {
         id: 0,
-        path: PathBuf::from(format!("/music/artist{}/album{}/track{n:03}.mp3", n % 20, n % 50)),
+        path: PathBuf::from(format!(
+            "/music/artist{}/album{}/track{n:03}.mp3",
+            n % 20,
+            n % 50
+        )),
         title: format!("Track {n:03}"),
         track_number: (n % 12) as i32 + 1,
         disc_number: 1,
@@ -100,7 +104,10 @@ fn fixture_dir() -> &'static Path {
                     &format!("sine=frequency={}:duration=2", 440 + i * 30),
                 ])
                 .args(["-metadata", &format!("title=Quick Song {i}")])
-                .args(["-metadata", &format!("artist=Artist {} & Guest {}", i % 3, i % 2)])
+                .args([
+                    "-metadata",
+                    &format!("artist=Artist {} & Guest {}", i % 3, i % 2),
+                ])
                 .args(["-metadata", &format!("album=Quick Album {}", i % 2)])
                 .args(["-metadata", "genre=Rock, Pop"])
                 .args(["-metadata", "date=2024"])
@@ -131,63 +138,99 @@ fn main() {
         let (min, mean, max) = time_iters(ITERS, || {
             db.upsert_song(&make_song(DB_SONGS + 1)).unwrap();
         });
-        println!("  upsert_song: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  upsert_song: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
 
         let (min, mean, max) = time_iters(ITERS, || {
             db.all_songs().unwrap();
         });
-        println!("  all_songs_500: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  all_songs_500: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
 
         let (min, mean, max) = time_iters(ITERS, || {
             db.albums().unwrap();
         });
-        println!("  albums: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  albums: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
 
         let (min, mean, max) = time_iters(ITERS, || {
             db.artists().unwrap();
         });
-        println!("  artists: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  artists: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
 
         let (min, mean, max) = time_iters(ITERS, || {
             db.years().unwrap();
         });
-        println!("  years: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  years: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
 
         let (min, mean, max) = time_iters(ITERS, || {
             db.genres().unwrap();
         });
-        println!("  genres: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  genres: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
 
         let (min, mean, max) = time_iters(ITERS, || {
             db.songs_by_artist("Artist 3").unwrap();
         });
-        println!("  songs_by_artist: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  songs_by_artist: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
 
         let (min, mean, max) = time_iters(ITERS, || {
             db.songs_by_genre("Genre 2").unwrap();
         });
-        println!("  songs_by_genre: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  songs_by_genre: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
 
         let (min, mean, max) = time_iters(ITERS, || {
             db.songs_by_album(5).unwrap();
         });
-        println!("  songs_by_album: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  songs_by_album: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
 
         let (min, mean, max) = time_iters(ITERS, || {
             db.search_songs("Track 01").unwrap();
         });
-        println!("  search_songs: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  search_songs: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
 
         let (min, mean, max) = time_iters(ITERS, || {
             db.song_by_id(10).unwrap();
         });
-        println!("  song_by_id: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  song_by_id: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
 
         let ids: Vec<i64> = (1..=50).collect();
         let (min, mean, max) = time_iters(ITERS, || {
             db.songs_by_ids(&ids).unwrap();
         });
-        println!("  songs_by_ids_50: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  songs_by_ids_50: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
     }
 
     // ---------- scanner ----------
@@ -198,14 +241,20 @@ fn main() {
             let db = Database::in_memory().unwrap();
             scan_library(&db, &roots, true, None).unwrap();
         });
-        println!("  scan_cold: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  scan_cold: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
 
         let db = Database::in_memory().unwrap();
         scan_library(&db, &roots, true, None).unwrap();
         let (min, mean, max) = time_iters(ITERS, || {
             scan_library(&db, &roots, false, None).unwrap();
         });
-        println!("  scan_warm: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  scan_warm: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
     } else {
         println!("[scanner] skipped (no ffmpeg fixtures)");
     }
@@ -217,13 +266,18 @@ fn main() {
         let (min, mean, max) = time_iters(ITERS, || {
             metadata::read_tags(&path).unwrap();
         });
-        println!("  read_tags: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+        println!(
+            "  read_tags: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
 
         let (min, mean, max) = time_iters(ITERS, || {
             metadata::probe_duration_ms(&path);
         });
-        println!("  probe_duration_ms: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
-
+        println!(
+            "  probe_duration_ms: min={:.2}ms mean={:.2}ms max={:.2}ms",
+            min, mean, max
+        );
     } else {
         println!("[metadata] skipped (no ffmpeg fixtures)");
     }
@@ -238,12 +292,18 @@ fn main() {
         let mut buf = pcm.clone();
         replaygain::apply_gain(&mut buf, PcmEncoding::Pcm16Le, -6.0);
     });
-    println!("  apply_gain_s16: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+    println!(
+        "  apply_gain_s16: min={:.2}ms mean={:.2}ms max={:.2}ms",
+        min, mean, max
+    );
 
     let (min, mean, max) = time_iters(ITERS, || {
         palette::extract_palette(&pixels, 256, 256);
     });
-    println!("  extract_palette_256x256: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+    println!(
+        "  extract_palette_256x256: min={:.2}ms mean={:.2}ms max={:.2}ms",
+        min, mean, max
+    );
 
     // ---------- sort ----------
     println!("[sort]");
@@ -256,20 +316,29 @@ fn main() {
             .map(|n| sort::normalize_for_sorting(n, true, "en"))
             .collect::<Vec<_>>();
     });
-    println!("  normalize_for_sorting_1000: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+    println!(
+        "  normalize_for_sorting_1000: min={:.2}ms mean={:.2}ms max={:.2}ms",
+        min, mean, max
+    );
 
     let (min, mean, max) = time_iters(ITERS, || {
         let mut v = names.clone();
         v.sort_by(|a, b| sort::natural_compare(a, b));
     });
-    println!("  natural_sort_1000: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+    println!(
+        "  natural_sort_1000: min={:.2}ms mean={:.2}ms max={:.2}ms",
+        min, mean, max
+    );
 
     // ---------- shuffle ----------
     println!("[shuffle]");
     let (min, mean, max) = time_iters(ITERS, || {
         ImprovedShuffleOrder::shuffled_with_first(0, 1000, 42);
     });
-    println!("  create_1000: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+    println!(
+        "  create_1000: min={:.2}ms mean={:.2}ms max={:.2}ms",
+        min, mean, max
+    );
 
     let order = ImprovedShuffleOrder::shuffled_with_first(0, 1000, 42);
     let (min, mean, max) = time_iters(ITERS, || {
@@ -281,7 +350,10 @@ fn main() {
         }
         let _ = sum;
     });
-    println!("  iterate_1000: min={:.2}ms mean={:.2}ms max={:.2}ms", min, mean, max);
+    println!(
+        "  iterate_1000: min={:.2}ms mean={:.2}ms max={:.2}ms",
+        min, mean, max
+    );
 
     println!();
     println!("=== done ===");

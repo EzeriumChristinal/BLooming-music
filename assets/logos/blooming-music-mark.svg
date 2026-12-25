@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <title>BLooming Music — app mark</title>
+  <desc>A four-part blooming audio symbol with a rising waveform at its center.</desc>
+  <defs>
+    <linearGradient id="tile" x1="72" y1="48" x2="440" y2="464" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#20205F"/>
+      <stop offset="1" stop-color="#10142F"/>
+    </linearGradient>
+    <linearGradient id="petalA" x1="146" y1="102" x2="338" y2="332" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#46E6D0"/>
+      <stop offset="1" stop-color="#26BFD6"/>
+    </linearGradient>
+    <linearGradient id="petalB" x1="344" y1="132" x2="192" y2="372" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#68A1FF"/>
+      <stop offset="1" stop-color="#4773F4"/>
+    </linearGradient>
+    <linearGradient id="petalC" x1="350" y1="394" x2="162" y2="204" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8A79FF"/>
+      <stop offset="1" stop-color="#5C62ED"/>
+    </linearGradient>
+    <linearGradient id="petalD" x1="130" y1="374" x2="324" y2="178" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#36C9D4"/>
+      <stop offset="1" stop-color="#438BFA"/>
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#tile)"/>
+  <!-- Four soft, asymmetric petals: growth and sound radiating outward. -->
+  <path d="M256 244C218 220 151 174 160 125C168 82 220 79 248 116C272 147 267 202 256 244Z" fill="url(#petalA)"/>
+  <path d="M268 256C292 218 338 151 387 160C430 168 433 220 396 248C365 272 310 267 268 256Z" fill="url(#petalB)"/>
+  <path d="M256 268C294 292 361 338 352 387C344 430 292 433 264 396C240 365 245 310 256 268Z" fill="url(#petalC)"/>
+  <path d="M244 256C220 294 174 361 125 352C82 344 79 292 116 264C147 240 202 245 244 256Z" fill="url(#petalD)"/>
+  <!-- Central audio pulse; deliberately thick enough to survive launcher scaling. -->
+  <g fill="#FFFFFF">
+    <rect x="214" y="226" width="22" height="60" rx="11"/>
+    <rect x="245" y="204" width="22" height="104" rx="11"/>
+    <rect x="276" y="226" width="22" height="60" rx="11"/>
+  </g>
+</svg>

@@ -42,7 +42,10 @@ impl QueuePosition {
 
     /// Copy with `current` set to the visual position of `index`.
     pub fn set_current_index(&self, index: i32) -> Self {
-        Self::new(self.position_for_index(index), self.indices_in_timeline.clone())
+        Self::new(
+            self.position_for_index(index),
+            self.indices_in_timeline.clone(),
+        )
     }
 
     /// Map a structural timeline index to its visual position, or -1 when the
@@ -143,10 +146,22 @@ mod tests {
         assert_eq!(
             keys,
             vec![
-                QueueKey { song_id: 10, occurrence: 0 },
-                QueueKey { song_id: 10, occurrence: 1 },
-                QueueKey { song_id: 20, occurrence: 0 },
-                QueueKey { song_id: 10, occurrence: 2 },
+                QueueKey {
+                    song_id: 10,
+                    occurrence: 0
+                },
+                QueueKey {
+                    song_id: 10,
+                    occurrence: 1
+                },
+                QueueKey {
+                    song_id: 20,
+                    occurrence: 0
+                },
+                QueueKey {
+                    song_id: 10,
+                    occurrence: 2
+                },
             ]
         );
         assert!(occurrence_keys(&[]).is_empty());

@@ -9,8 +9,9 @@ import coil3.toBitmap
 import com.mardous.booming.core.appwidgets.config.SongSource
 import com.mardous.booming.core.appwidgets.state.PlaybackState
 import com.mardous.booming.core.appwidgets.widget.LibraryWidget
-import com.mardous.booming.core.palette.PaletteProcessor
 import com.mardous.booming.data.model.Song
+import com.mardous.booming.rust.RustLib
+import com.mardous.booming.rust.toPaletteColor
 import com.mardous.booming.data.repository.Repository
 import com.mardous.booming.playback.library.LibraryProvider
 import org.koin.core.component.KoinComponent
@@ -62,7 +63,8 @@ internal object WidgetDataSource : KoinComponent {
     private suspend fun seedColorFor(context: Context, song: Song): Int? {
         cachedSeed?.takeIf { it.first == song.id }?.let { return it.second }
         val seed = coverOf(context, song, ARTWORK_SIZE)
-            ?.let { PaletteProcessor.getPaletteColor(context, it) }
+            ?.let { RustLib.paletteFor(it) }
+            ?.toPaletteColor(context)
             ?.backgroundColor
         cachedSeed = song.id to seed
         return seed

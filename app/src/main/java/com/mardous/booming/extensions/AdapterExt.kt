@@ -27,7 +27,8 @@ import coil3.toBitmap
 import com.google.android.material.card.MaterialCardView
 import com.mardous.booming.coil.placeholderDrawableRes
 import com.mardous.booming.core.model.PaletteColor
-import com.mardous.booming.core.palette.PaletteProcessor
+import com.mardous.booming.rust.RustLib
+import com.mardous.booming.rust.toPaletteColor
 import com.mardous.booming.data.model.Album
 import com.mardous.booming.data.model.Artist
 import com.mardous.booming.data.model.Genre
@@ -115,10 +116,9 @@ fun MediaEntryViewHolder.loadPaletteImage(
                 if (paletteColorContainer != null && cachedColor == null) {
                     itemView.findViewTreeLifecycleOwner()?.lifecycleScope?.launch {
                         val color = withContext(Dispatchers.Default) {
-                            PaletteProcessor.getPaletteColor(
-                                itemView.context,
-                                result.image.toBitmap()
-                            )
+                            RustLib.paletteFor(result.image.toBitmap())
+                                ?.toPaletteColor(itemView.context)
+                                ?: PaletteColor.errorColor(itemView.context)
                         }
                         cacheKey?.let { paletteColorCache[it] = color }
                         if (isActive) setColor(color)

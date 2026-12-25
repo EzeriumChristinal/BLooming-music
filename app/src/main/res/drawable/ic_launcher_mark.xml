@@ -1,0 +1,29 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+  <!-- Four soft, asymmetric petals from the BLooming Music mark (solid colours from the mark gradients). -->
+  <path
+      android:pathData="M256 244C218 220 151 174 160 125C168 82 220 79 248 116C272 147 267 202 256 244Z"
+      android:fillColor="#46E6D0"/>
+  <path
+      android:pathData="M268 256C292 218 338 151 387 160C430 168 433 220 396 248C365 272 310 267 268 256Z"
+      android:fillColor="#68A1FF"/>
+  <path
+      android:pathData="M256 268C294 292 361 338 352 387C344 430 292 433 264 396C240 365 245 310 256 268Z"
+      android:fillColor="#8A79FF"/>
+  <path
+      android:pathData="M244 256C220 294 174 361 125 352C82 344 79 292 116 264C147 240 202 245 244 256Z"
+      android:fillColor="#36C9D4"/>
+  <!-- Central audio pulse (thick enough to survive launcher scaling). -->
+  <path
+      android:pathData="M214 226L236 226L236 286L214 286Z"
+      android:fillColor="#FFFFFF"/>
+  <path
+      android:pathData="M245 204L267 204L267 308L245 308Z"
+      android:fillColor="#FFFFFF"/>
+  <path
+      android:pathData="M276 226L298 226L298 286L276 286Z"
+      android:fillColor="#FFFFFF"/>
+</vector>

@@ -11,6 +11,7 @@ package com.mardous.booming.rust
 
 import android.content.Context
 import android.graphics.Bitmap
+import com.mardous.booming.core.model.PaletteColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -323,3 +324,12 @@ fun RustLib.RustPaletteColor.backgroundColor(): Int = background or 0xFF000000.t
 fun RustLib.RustPaletteColor.primaryColor(): Int = primary or 0xFF000000.toInt()
 fun RustLib.RustPaletteColor.primaryTextColor(): Int = primaryText or 0xFF000000.toInt()
 fun RustLib.RustPaletteColor.secondaryTextColor(): Int = secondaryText or 0xFF000000.toInt()
+
+/** Convert a Rust palette result to the app's [PaletteColor] model. */
+fun RustLib.RustPaletteColor.toPaletteColor(context: Context): PaletteColor =
+    PaletteColor(
+        backgroundColor = backgroundColor(),
+        primaryColor = primaryColor(),
+        primaryTextColor = primaryTextColor(),
+        secondaryTextColor = secondaryTextColor(),
+    )

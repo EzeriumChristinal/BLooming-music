@@ -12,8 +12,18 @@ use lofty::probe::Probe;
 
 /// Candidate folder-art file names, most specific first.
 pub const FOLDER_ART_NAMES: &[&str] = &[
-    "cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.jpeg", "folder.png",
-    "album.jpg", "album.jpeg", "album.png", "artwork.jpg", "artwork.png", "front.jpg",
+    "cover.jpg",
+    "cover.jpeg",
+    "cover.png",
+    "folder.jpg",
+    "folder.jpeg",
+    "folder.png",
+    "album.jpg",
+    "album.jpeg",
+    "album.png",
+    "artwork.jpg",
+    "artwork.png",
+    "front.jpg",
 ];
 
 /// Folder-art file stems matched case-insensitively.
@@ -140,8 +150,7 @@ pub fn find_folder_art(path: &Path) -> Option<PathBuf> {
             }
             let name = entry.file_name().to_string_lossy().into_owned();
             let has_stem = FOLDER_ART_STEMS.iter().any(|stem| {
-                name
-                    .split('.')
+                name.split('.')
                     .next()
                     .map(|s| s.eq_ignore_ascii_case(stem))
                     .unwrap_or(false)
@@ -149,9 +158,7 @@ pub fn find_folder_art(path: &Path) -> Option<PathBuf> {
             if !has_stem {
                 return false;
             }
-            name.ends_with(".jpg")
-                || name.ends_with(".jpeg")
-                || name.ends_with(".png")
+            name.ends_with(".jpg") || name.ends_with(".jpeg") || name.ends_with(".png")
         })
         .map(|entry| entry.path())
         .collect();
@@ -203,7 +210,10 @@ mod tests {
 
         std::fs::remove_file(dir.join("Cover.JPG")).unwrap();
         std::fs::write(dir.join("random.jpg"), b"not folder art").unwrap();
-        assert!(find_folder_art(&song).is_none(), "unrelated images must be ignored");
+        assert!(
+            find_folder_art(&song).is_none(),
+            "unrelated images must be ignored"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

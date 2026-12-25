@@ -119,19 +119,43 @@ impl Database {
     /// Batching amortizes the WAL fsync and is the main win for library
     /// scanning: instead of one transaction (and fsync) per song, thousands of
     /// songs are committed together. Returns the song ids in the same order.
+    /// Max songs per multi-VALUES upsert statement. SQLite's bound-variable limit
+    /// is 32766; each song binds 14 variables (plus per-album/artist/genre relation
+    /// vars), so we stay comfortably under the cap. Chunks share one transaction so
+    /// the whole batch still commits in a single fsync.
+    const UPSERT_CHUNK_SONGS: usize = 64;
+
     pub fn upsert_songs(&self, songs: &[Song]) -> rusqlite::Result<Vec<i64>> {
         if songs.is_empty() {
             return Ok(Vec::new());
         }
 
         let tx = self.conn.unchecked_transaction()?;
+        let mut ids: Vec<i64> = Vec::with_capacity(songs.len());
+        for chunk in songs.chunks(Self::UPSERT_CHUNK_SONGS) {
+            ids.extend(self.upsert_chunk(&tx, chunk)?);
+        }
+        tx.commit()?;
+        Ok(ids)
+    }
+
+    /// Upsert one chunk of songs (bounded by [`UPSERT_CHUNK_SONGS`]) so every
+    /// multi-VALUES statement stays below SQLite's variable limit. Runs inside
+    /// the caller's transaction; the caller commits.
+    fn upsert_chunk(
+        &self,
+        tx: &rusqlite::Connection,
+        songs: &[Song],
+    ) -> rusqlite::Result<Vec<i64>> {
+        if songs.is_empty() {
+            return Ok(Vec::new());
+        }
 
         // 1. Upsert all albums first so we can embed each song's album_id in the
         // songs INSERT below (avoids one UPDATE per song afterwards).
         let mut album_sql = String::from("INSERT INTO albums (name, artist, year)\nVALUES ");
         let mut album_params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
-        let mut album_id_map: HashMap<(String, String), i64> =
-            HashMap::with_capacity(songs.len());
+        let mut album_id_map: HashMap<(String, String), i64> = HashMap::with_capacity(songs.len());
         for (i, song) in songs.iter().enumerate() {
             if i > 0 {
                 album_sql.push_str(",\n");
@@ -180,8 +204,7 @@ impl Database {
                                  album_id, extension, has_cover)\n\
              VALUES ",
         );
-        let mut song_params: Vec<Box<dyn rusqlite::ToSql>> =
-            Vec::with_capacity(songs.len() * 14);
+        let mut song_params: Vec<Box<dyn rusqlite::ToSql>> = Vec::with_capacity(songs.len() * 14);
         for (i, song) in songs.iter().enumerate() {
             if i > 0 {
                 song_sql.push_str(",\n");
@@ -238,10 +261,8 @@ impl Database {
             let params_slice: Vec<&dyn rusqlite::ToSql> =
                 song_params.iter().map(|b| b.as_ref()).collect();
             let mut song_stmt = tx.prepare(&song_sql)?;
-            let song_rows = song_stmt.query_map(
-                params_slice.as_slice(),
-                |row| row.get::<_, i64>(0),
-            )?;
+            let song_rows =
+                song_stmt.query_map(params_slice.as_slice(), |row| row.get::<_, i64>(0))?;
             for row in song_rows {
                 ids.push(row?);
             }
@@ -355,8 +376,14 @@ impl Database {
             .collect::<Vec<_>>()
             .join(",");
         tx.execute(
-            &format!("DELETE FROM song_artists WHERE song_id IN ({})", song_id_placeholders),
-            ids.iter().map(|id| id as &dyn rusqlite::ToSql).collect::<Vec<_>>().as_slice(),
+            &format!(
+                "DELETE FROM song_artists WHERE song_id IN ({})",
+                song_id_placeholders
+            ),
+            ids.iter()
+                .map(|id| id as &dyn rusqlite::ToSql)
+                .collect::<Vec<_>>()
+                .as_slice(),
         )?;
 
         // 6. Insert all song_artist relations in one statement.
@@ -386,14 +413,24 @@ impl Database {
         if !artist_relation_params.is_empty() {
             tx.execute(
                 &artist_relation_sql,
-                artist_relation_params.iter().map(|b| b.as_ref()).collect::<Vec<_>>().as_slice(),
+                artist_relation_params
+                    .iter()
+                    .map(|b| b.as_ref())
+                    .collect::<Vec<_>>()
+                    .as_slice(),
             )?;
         }
 
         // 7. Delete all song_genres for affected songs in one statement.
         tx.execute(
-            &format!("DELETE FROM song_genres WHERE song_id IN ({})", song_id_placeholders),
-            ids.iter().map(|id| id as &dyn rusqlite::ToSql).collect::<Vec<_>>().as_slice(),
+            &format!(
+                "DELETE FROM song_genres WHERE song_id IN ({})",
+                song_id_placeholders
+            ),
+            ids.iter()
+                .map(|id| id as &dyn rusqlite::ToSql)
+                .collect::<Vec<_>>()
+                .as_slice(),
         )?;
 
         // 8. Insert all song_genre relations in one statement.
@@ -423,11 +460,14 @@ impl Database {
         if !genre_relation_params.is_empty() {
             tx.execute(
                 &genre_relation_sql,
-                genre_relation_params.iter().map(|b| b.as_ref()).collect::<Vec<_>>().as_slice(),
+                genre_relation_params
+                    .iter()
+                    .map(|b| b.as_ref())
+                    .collect::<Vec<_>>()
+                    .as_slice(),
             )?;
         }
 
-        tx.commit()?;
         Ok(ids)
     }
 
@@ -449,7 +489,9 @@ impl Database {
 
     /// All stored (path, size, mtime) triples for incremental scanning.
     pub fn scan_index(&self) -> rusqlite::Result<Vec<(i64, String, i64, i64)>> {
-        let mut stmt = self.conn.prepare("SELECT id, path, size, date_modified FROM songs")?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, path, size, date_modified FROM songs")?;
         let rows = stmt.query_map([], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
@@ -508,8 +550,7 @@ impl Database {
             let ids: Vec<String> = chunk.iter().map(|s| s.id.to_string()).collect();
             let placeholders = ids.join(",");
 
-            let mut artists: std::collections::HashMap<i64, Vec<String>> =
-                Default::default();
+            let mut artists: std::collections::HashMap<i64, Vec<String>> = Default::default();
             let mut stmt = self.conn.prepare(&format!(
                 "SELECT sa.song_id, a.name FROM song_artists sa \
                  JOIN artists a ON a.id = sa.artist_id \
@@ -541,7 +582,11 @@ impl Database {
         Ok(())
     }
 
-    fn query_songs(&self, sql: &str, params: &[&dyn rusqlite::ToSql]) -> rusqlite::Result<Vec<Song>> {
+    fn query_songs(
+        &self,
+        sql: &str,
+        params: &[&dyn rusqlite::ToSql],
+    ) -> rusqlite::Result<Vec<Song>> {
         let mut stmt = self.conn.prepare(sql)?;
         let rows = stmt.query_map(params, Self::row_to_song)?;
         let mut songs: Vec<Song> = rows.collect::<rusqlite::Result<Vec<_>>>()?;
@@ -552,7 +597,10 @@ impl Database {
 
     pub fn all_songs(&self) -> rusqlite::Result<Vec<Song>> {
         self.query_songs(
-            &format!("SELECT {} FROM songs ORDER BY title COLLATE NOCASE", Self::SONG_COLS),
+            &format!(
+                "SELECT {} FROM songs ORDER BY title COLLATE NOCASE",
+                Self::SONG_COLS
+            ),
             &[],
         )
     }
@@ -587,12 +635,18 @@ impl Database {
             let params: Vec<&dyn rusqlite::ToSql> =
                 chunk.iter().map(|id| id as &dyn rusqlite::ToSql).collect();
             let mut songs = self.query_songs(
-                &format!("SELECT {} FROM songs WHERE id IN ({placeholders})", Self::SONG_COLS),
+                &format!(
+                    "SELECT {} FROM songs WHERE id IN ({placeholders})",
+                    Self::SONG_COLS
+                ),
                 &params,
             )?;
             // Restore the requested order within this chunk.
             songs.sort_by_key(|s| {
-                chunk.iter().position(|id| *id == s.id).unwrap_or(usize::MAX)
+                chunk
+                    .iter()
+                    .position(|id| *id == s.id)
+                    .unwrap_or(usize::MAX)
             });
             out.extend(songs);
         }
@@ -742,7 +796,8 @@ impl Database {
     }
 
     pub fn song_count(&self) -> rusqlite::Result<i64> {
-        self.conn.query_row("SELECT COUNT(*) FROM songs", [], |r| r.get(0))
+        self.conn
+            .query_row("SELECT COUNT(*) FROM songs", [], |r| r.get(0))
     }
 
     /// Look up an optional single value helper used by JNI layer.

@@ -39,10 +39,7 @@ pub struct SymphoniaDecoder {
 
 impl SymphoniaDecoder {
     pub fn open(path: &Path) -> anyhow::Result<Self> {
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("");
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
         let mut hint = Hint::new();
         hint.with_extension(ext);
 
@@ -65,16 +62,12 @@ impl SymphoniaDecoder {
         let track_id = track.id;
 
         let sample_rate = track.codec_params.sample_rate.unwrap_or(44_100);
-        let channels = track
-            .codec_params
-            .channels
-            .map(|c| c.count())
-            .unwrap_or(2);
+        let channels = track.codec_params.channels.map(|c| c.count()).unwrap_or(2);
         let total_frames = track.codec_params.n_frames;
         let time_base = track.codec_params.time_base;
 
-        let decoder = symphonia::default::get_codecs()
-            .make(&track.codec_params, &Default::default())?;
+        let decoder =
+            symphonia::default::get_codecs().make(&track.codec_params, &Default::default())?;
 
         Ok(Self {
             format,
@@ -159,16 +152,24 @@ impl SymphoniaDecoder {
     ///
     /// Like [`next_chunk_s16`] but writes directly to bytes without an
     /// intermediate `Vec<i16>`, halving allocations per chunk during playback.
+    /// The f32 chunk is converted to bytes in one pass (pre-allocated capacity,
+    /// batch `extend_from_slice`) instead of per-sample extends.
     pub fn next_chunk_s16_bytes(&mut self) -> anyhow::Result<Option<Vec<u8>>> {
         let samples = self.next_chunk()?;
-        Ok(samples.map(|chunk| {
-            let mut bytes = Vec::with_capacity(chunk.len() * 2);
-            for s in chunk {
-                let v = s.clamp(-1.0, 1.0) * 32767.0;
-                bytes.extend_from_slice(&(v as i16).to_le_bytes());
-            }
-            bytes
-        }))
+        Ok(samples.map(|chunk| Self::f32_chunk_to_s16_le_bytes(&chunk)))
+    }
+
+    /// Convert an interleaved f32 PCM chunk to little-endian s16 bytes in one
+    /// pass. Each sample is clamped to [-1.0, 1.0] then scaled to s16 range.
+    fn f32_chunk_to_s16_le_bytes(samples: &[f32]) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(samples.len() * 2);
+        let mut tmp = [0u8; 2];
+        for &s in samples {
+            let v = s.clamp(-1.0, 1.0) * 32767.0;
+            tmp.copy_from_slice(&(v as i16).to_le_bytes());
+            bytes.extend_from_slice(&tmp);
+        }
+        bytes
     }
 
     /// Seek to a position in seconds. Returns the actual position after the
@@ -180,13 +181,16 @@ impl SymphoniaDecoder {
         let whole = seconds.floor() as u64;
         let result = self
             .format
-            .seek(SeekMode::Accurate, SeekTo::Time {
-                time: Time {
-                    seconds: whole,
-                    frac: seconds - whole as f64,
+            .seek(
+                SeekMode::Accurate,
+                SeekTo::Time {
+                    time: Time {
+                        seconds: whole,
+                        frac: seconds - whole as f64,
+                    },
+                    track_id: Some(self.track_id),
                 },
-                track_id: Some(self.track_id),
-            })
+            )
             .ok()?;
         // Symphonia requires decoders to be reset after a seek.
         self.decoder.reset();

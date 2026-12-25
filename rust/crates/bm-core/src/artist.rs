@@ -13,6 +13,7 @@
 //! - "Various Artists" and similar compilation markers are preserved as-is.
 
 use regex::Regex;
+use std::collections::HashSet;
 use std::sync::OnceLock;
 
 /// Compilation / placeholder artist names that must never be split.
@@ -33,10 +34,7 @@ fn separator_regex() -> &'static Regex {
     RE.get_or_init(|| {
         // Order matters: longest/most specific first.
         // s+ boundaries keep "AC/DC" and "24/7" intact.
-        Regex::new(
-            r"(?i)\s+(?:feat.?|ft.?|featuring|with|vs.?|and|&|x|/)\s+|\s*[,;]\s*",
-        )
-        .unwrap()
+        Regex::new(r"(?i)\s+(?:feat.?|ft.?|featuring|with|vs.?|and|&|x|/)\s+|\s*[,;]\s*").unwrap()
     })
 }
 
@@ -76,9 +74,11 @@ pub fn split_artists(raw: &str) -> Vec<String> {
 /// deduplicated, order-preserving list.
 pub fn split_artists_multi(raw_values: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
     for raw in raw_values {
         for name in split_artists(raw) {
-            if !out.iter().any(|existing| existing.eq_ignore_ascii_case(&name)) {
+            let key = name.to_lowercase();
+            if seen.insert(key.clone()) {
                 out.push(name);
             }
         }
@@ -99,9 +99,7 @@ fn canonical_artist_name(name: &str) -> String {
 /// "A feat. B" -> "A"; "A & B" -> "A" is NOT applied here (both are main).
 pub fn primary_artist(raw: &str) -> String {
     static FEAT_RE: OnceLock<Regex> = OnceLock::new();
-    let re = FEAT_RE.get_or_init(|| {
-        Regex::new(r"(?i)\s+(?:feat.?|ft.?|featuring)\s+").unwrap()
-    });
+    let re = FEAT_RE.get_or_init(|| Regex::new(r"(?i)\s+(?:feat.?|ft.?|featuring)\s+").unwrap());
     let head = re.split(raw.trim()).next().unwrap_or(raw).trim();
     if head.is_empty() {
         "Unknown".to_string()

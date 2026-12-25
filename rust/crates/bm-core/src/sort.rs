@@ -114,8 +114,7 @@ fn natural_compare_folded(a: &str, b: &str) -> Ordering {
 
 /// Natural (numeric-aware), case-insensitive string comparison.
 pub fn natural_compare(a: &str, b: &str) -> Ordering {
-    natural_compare_folded(&a.to_lowercase(), &b.to_lowercase())
-        .then_with(|| a.cmp(b))
+    natural_compare_folded(&a.to_lowercase(), &b.to_lowercase()).then_with(|| a.cmp(b))
 }
 
 /// Sort in place by name using natural comparison (port of `sortedByName`).
@@ -165,7 +164,11 @@ pub fn sorted_by_media_name<T>(
     language: &str,
 ) {
     items.sort_by_cached_key(|item| {
-        NaturalKey::new(normalize_for_sorting(&selector(item), ignore_articles, language))
+        NaturalKey::new(normalize_for_sorting(
+            &selector(item),
+            ignore_articles,
+            language,
+        ))
     });
 }
 
@@ -176,28 +179,49 @@ mod tests {
     #[test]
     fn normalize_removes_english_article() {
         assert_eq!(normalize_for_sorting("The Beatles", true, "en"), "Beatles");
-        assert_eq!(normalize_for_sorting("A Night at the Opera", true, "en"), "Night at the Opera");
-        assert_eq!(normalize_for_sorting("An American in Paris", true, "en"), "American in Paris");
+        assert_eq!(
+            normalize_for_sorting("A Night at the Opera", true, "en"),
+            "Night at the Opera"
+        );
+        assert_eq!(
+            normalize_for_sorting("An American in Paris", true, "en"),
+            "American in Paris"
+        );
     }
 
     #[test]
     fn normalize_article_only_or_no_space_is_kept() {
         // The regex requires whitespace after the article.
         assert_eq!(normalize_for_sorting("The", true, "en"), "The");
-        assert_eq!(normalize_for_sorting("The Beatles", false, "en"), "The Beatles");
-        assert_eq!(normalize_for_sorting("The Beatles", true, "xx"), "The Beatles");
+        assert_eq!(
+            normalize_for_sorting("The Beatles", false, "en"),
+            "The Beatles"
+        );
+        assert_eq!(
+            normalize_for_sorting("The Beatles", true, "xx"),
+            "The Beatles"
+        );
     }
 
     #[test]
     fn normalize_other_languages() {
         assert_eq!(normalize_for_sorting("El Paso", true, "es"), "Paso");
-        assert_eq!(normalize_for_sorting("La Vie en rose", true, "fr"), "Vie en rose");
+        assert_eq!(
+            normalize_for_sorting("La Vie en rose", true, "fr"),
+            "Vie en rose"
+        );
         assert_eq!(normalize_for_sorting("Der Müller", true, "de"), "Müller");
-        assert_eq!(normalize_for_sorting("Het Klokhuis", true, "nl"), "Klokhuis");
+        assert_eq!(
+            normalize_for_sorting("Het Klokhuis", true, "nl"),
+            "Klokhuis"
+        );
         // Case-insensitive matching.
         assert_eq!(normalize_for_sorting("THE Beatles", true, "en"), "Beatles");
         // Leading and trailing whitespace is trimmed first.
-        assert_eq!(normalize_for_sorting("  The Beatles  ", true, "en"), "Beatles");
+        assert_eq!(
+            normalize_for_sorting("  The Beatles  ", true, "en"),
+            "Beatles"
+        );
     }
 
     #[test]
@@ -239,7 +263,11 @@ mod tests {
 
     #[test]
     fn sorted_by_name_numeric_order() {
-        let mut names = vec!["Song 10".to_string(), "Song 2".to_string(), "Song 1".to_string()];
+        let mut names = vec![
+            "Song 10".to_string(),
+            "Song 2".to_string(),
+            "Song 1".to_string(),
+        ];
         sorted_by_name(&mut names, |n| n.clone());
         assert_eq!(names, vec!["Song 1", "Song 2", "Song 10"]);
     }

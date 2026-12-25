@@ -149,12 +149,12 @@ impl PcmEncoding {
                 let v = i32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
                 (v as f64 / 2147483648.0) as f32
             }
-            Self::F32Le => f32::from_bits(u32::from_le_bytes([
-                bytes[0], bytes[1], bytes[2], bytes[3],
-            ])),
-            Self::F32Be => f32::from_bits(u32::from_be_bytes([
-                bytes[0], bytes[1], bytes[2], bytes[3],
-            ])),
+            Self::F32Le => {
+                f32::from_bits(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+            }
+            Self::F32Be => {
+                f32::from_bits(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+            }
         }
     }
 
@@ -233,9 +233,8 @@ pub fn apply_gain(buffer: &mut [u8], encoding: PcmEncoding, gain_db: f32) {
         }
         PcmEncoding::F32Le => {
             for chunk in buffer.as_chunks_mut::<4>().0 {
-                let sample = f32::from_bits(u32::from_le_bytes([
-                    chunk[0], chunk[1], chunk[2], chunk[3],
-                ]));
+                let sample =
+                    f32::from_bits(u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
                 chunk.copy_from_slice(&(sample * delta).to_bits().to_le_bytes());
             }
         }
@@ -286,7 +285,10 @@ mod tests {
             album_peak: 0.9,
             track_peak: 0.8,
         };
-        assert_eq!(compute_gain_db(ReplayGainMode::Off, Some(&rg), 0.0, 0.0), 0.0);
+        assert_eq!(
+            compute_gain_db(ReplayGainMode::Off, Some(&rg), 0.0, 0.0),
+            0.0
+        );
         assert_eq!(compute_gain_db(ReplayGainMode::Track, None, 0.0, 0.0), 0.0);
     }
 
@@ -298,8 +300,14 @@ mod tests {
             album_peak: 0.9,
             track_peak: 0.8,
         };
-        assert_eq!(compute_gain_db(ReplayGainMode::Album, Some(&rg), 0.0, 0.0), -3.0);
-        assert_eq!(compute_gain_db(ReplayGainMode::Track, Some(&rg), 0.0, 0.0), -2.0);
+        assert_eq!(
+            compute_gain_db(ReplayGainMode::Album, Some(&rg), 0.0, 0.0),
+            -3.0
+        );
+        assert_eq!(
+            compute_gain_db(ReplayGainMode::Track, Some(&rg), 0.0, 0.0),
+            -2.0
+        );
 
         // Fall back to the other field when the preferred one is unset.
         let only_track = ReplayGain {
@@ -308,14 +316,20 @@ mod tests {
             album_peak: 1.0,
             track_peak: 0.8,
         };
-        assert_eq!(compute_gain_db(ReplayGainMode::Album, Some(&only_track), 0.0, 0.0), -2.0);
+        assert_eq!(
+            compute_gain_db(ReplayGainMode::Album, Some(&only_track), 0.0, 0.0),
+            -2.0
+        );
         let only_album = ReplayGain {
             album_gain: -3.0,
             track_gain: 0.0,
             album_peak: 0.9,
             track_peak: 1.0,
         };
-        assert_eq!(compute_gain_db(ReplayGainMode::Track, Some(&only_album), 0.0, 0.0), -3.0);
+        assert_eq!(
+            compute_gain_db(ReplayGainMode::Track, Some(&only_album), 0.0, 0.0),
+            -3.0
+        );
     }
 
     #[test]
@@ -338,7 +352,10 @@ mod tests {
         // +6 dB tag + 1 dB preamp = 7 dB, but peak 0.5 limits to ~6.02 dB.
         let peak_db = -20.0 * 0.5f64.log10() as f32;
         let result = compute_gain_db(ReplayGainMode::Track, Some(&rg), 1.0, 0.0);
-        assert!((result - peak_db).abs() < 0.001, "result {result} peak_db {peak_db}");
+        assert!(
+            (result - peak_db).abs() < 0.001,
+            "result {result} peak_db {peak_db}"
+        );
         assert!(result < 7.0);
 
         // Peak 0 disables limiting (log10(0) = -inf).
@@ -439,7 +456,11 @@ mod tests {
         PcmEncoding::Pcm16Le.write_sample(0.25, &mut buffer[0..2]);
         PcmEncoding::Pcm16Le.write_sample(-0.25, &mut buffer[2..4]);
         buffer[4] = 0xAB;
-        apply_gain(&mut buffer, PcmEncoding::Pcm16Le, 20.0 * 2.0f64.log10() as f32);
+        apply_gain(
+            &mut buffer,
+            PcmEncoding::Pcm16Le,
+            20.0 * 2.0f64.log10() as f32,
+        );
         assert_eq!(buffer[4], 0xAB, "trailing byte must be preserved");
         let first = PcmEncoding::Pcm16Le.read_sample(&buffer[0..2]);
         assert!((first - 0.5).abs() < 0.001);

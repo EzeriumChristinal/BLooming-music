@@ -26,7 +26,11 @@ const DB_SONGS: usize = 1000;
 fn make_song(n: usize) -> Song {
     Song {
         id: 0,
-        path: PathBuf::from(format!("/music/artist{}/album{}/track{n:03}.mp3", n % 20, n % 50)),
+        path: PathBuf::from(format!(
+            "/music/artist{}/album{}/track{n:03}.mp3",
+            n % 20,
+            n % 50
+        )),
         title: format!("Track {n:03}"),
         track_number: (n % 12) as i32 + 1,
         disc_number: 1,
@@ -82,7 +86,10 @@ fn fixture_dir() -> &'static Path {
                     &format!("sine=frequency={}:duration=2", 440 + i * 30),
                 ])
                 .args(["-metadata", &format!("title=Bench Song {i}")])
-                .args(["-metadata", &format!("artist=Artist {} & Guest {}", i % 3, i % 2)])
+                .args([
+                    "-metadata",
+                    &format!("artist=Artist {} & Guest {}", i % 3, i % 2),
+                ])
                 .args(["-metadata", &format!("album=Bench Album {}", i % 4)])
                 .args(["-metadata", "genre=Rock, Pop"])
                 .args(["-metadata", "date=2024"])
@@ -123,7 +130,9 @@ fn bench_db(c: &mut Criterion) {
     group.bench_function("songs_by_genre", |b| {
         b.iter(|| db.songs_by_genre("Genre 2").unwrap())
     });
-    group.bench_function("songs_by_album", |b| b.iter(|| db.songs_by_album(5).unwrap()));
+    group.bench_function("songs_by_album", |b| {
+        b.iter(|| db.songs_by_album(5).unwrap())
+    });
     group.bench_function("search_songs", |b| {
         b.iter(|| db.search_songs("Track 01").unwrap())
     });
@@ -164,7 +173,9 @@ fn bench_metadata_decode(c: &mut Criterion) {
     }
     let path = fixture_dir().join("track00.mp3");
     let mut group = c.benchmark_group("metadata");
-    group.bench_function("read_tags", |b| b.iter(|| metadata::read_tags(&path).unwrap()));
+    group.bench_function("read_tags", |b| {
+        b.iter(|| metadata::read_tags(&path).unwrap())
+    });
     group.bench_function("probe_duration_ms", |b| {
         b.iter(|| metadata::probe_duration_ms(&path))
     });

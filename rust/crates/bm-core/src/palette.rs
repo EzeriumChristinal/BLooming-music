@@ -83,7 +83,11 @@ pub fn rgb_to_hsl(rgb: Rgb) -> [f32; 3] {
         return [0.0, 0.0, l];
     }
     let d = max - min;
-    let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+    let s = if l > 0.5 {
+        d / (2.0 - max - min)
+    } else {
+        d / (max + min)
+    };
     let h = if max == r {
         ((g - b) / d + if g < b { 6.0 } else { 0.0 }) * 60.0
     } else if max == g {
@@ -101,7 +105,11 @@ pub fn hsl_to_rgb(hsl: [f32; 3]) -> Rgb {
         let v = (l * 255.0).round() as u32;
         return (v << 16) | (v << 8) | v;
     }
-    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let q = if l < 0.5 {
+        l * (1.0 + s)
+    } else {
+        l + s - l * s
+    };
     let p = 2.0 * l - q;
     let hue = |mut t: f32| -> f32 {
         if t < 0.0 {
@@ -212,7 +220,12 @@ pub fn extract_palette(pixels: &[u8], width: usize, height: usize) -> Option<Pal
             .filter(|s| s.rgb != dominant.rgb && !is_white_or_black(s.rgb))
             .max_by_key(|s| s.population);
         match second {
-            Some(s) if dominant.population as f32 / s.population as f32 <= POPULATION_FRACTION_FOR_WHITE_OR_BLACK => s.rgb,
+            Some(s)
+                if dominant.population as f32 / s.population as f32
+                    <= POPULATION_FRACTION_FOR_WHITE_OR_BLACK =>
+            {
+                s.rgb
+            }
             _ => dominant.rgb,
         }
     };
@@ -241,7 +254,11 @@ pub fn extract_palette(pixels: &[u8], width: usize, height: usize) -> Option<Pal
                 && (s.hsl[1] > MIN_SATURATION_WHEN_DECIDING
                     || s.population as f32 / dominant.population as f32
                         >= POPULATION_FRACTION_FOR_DOMINANT)
-                && (if background_light { s.hsl[2] < 0.6 } else { s.hsl[2] > 0.4 })
+                && (if background_light {
+                    s.hsl[2] < 0.6
+                } else {
+                    s.hsl[2] > 0.4
+                })
         })
         .max_by(|a, b| {
             let score = |s: &Swatch| s.population as f32 * s.hsl[1];
@@ -339,7 +356,10 @@ mod tests {
             let dr = ((back >> 16) & 0xFF) as i32 - ((rgb >> 16) & 0xFF) as i32;
             let dg = ((back >> 8) & 0xFF) as i32 - ((rgb >> 8) & 0xFF) as i32;
             let db = (back & 0xFF) as i32 - (rgb & 0xFF) as i32;
-            assert!(dr.abs() <= 1 && dg.abs() <= 1 && db.abs() <= 1, "{rgb:#x} -> {back:#x}");
+            assert!(
+                dr.abs() <= 1 && dg.abs() <= 1 && db.abs() <= 1,
+                "{rgb:#x} -> {back:#x}"
+            );
         }
     }
 
@@ -356,7 +376,11 @@ mod tests {
         let pixels = solid_rgba(32, 32, 0xCC2222);
         let palette = extract_palette(&pixels, 32, 32).unwrap();
         // Background stays red-ish; text must contrast.
-        assert!((palette.background >> 16) > 0x80, "background {:#x}", palette.background);
+        assert!(
+            (palette.background >> 16) > 0x80,
+            "background {:#x}",
+            palette.background
+        );
         assert!(contrast_ratio(palette.primary_text, palette.background) >= MIN_CONTRAST);
         assert!(contrast_ratio(palette.secondary_text, palette.background) >= MIN_CONTRAST);
         // Vibrant primary is the red itself.
@@ -370,7 +394,10 @@ mod tests {
         assert_eq!(palette.background, WHITE);
         assert!(contrast_ratio(palette.primary_text, WHITE) >= MIN_CONTRAST);
         assert!(contrast_ratio(palette.secondary_text, WHITE) >= MIN_CONTRAST);
-        assert!(relative_luminance(palette.primary_text) < 0.2, "text must be dark");
+        assert!(
+            relative_luminance(palette.primary_text) < 0.2,
+            "text must be dark"
+        );
     }
 
     #[test]
@@ -380,7 +407,10 @@ mod tests {
         assert_eq!(palette.background, BLACK);
         assert!(contrast_ratio(palette.primary_text, BLACK) >= MIN_CONTRAST);
         assert!(contrast_ratio(palette.secondary_text, BLACK) >= MIN_CONTRAST);
-        assert!(relative_luminance(palette.primary_text) > 0.8, "text must be light");
+        assert!(
+            relative_luminance(palette.primary_text) > 0.8,
+            "text must be light"
+        );
     }
 
     #[test]
@@ -390,7 +420,11 @@ mod tests {
         let mut pixels = solid_rgba(16, 16, WHITE);
         pixels.extend_from_slice(&solid_rgba(16, 16, 0xD02020));
         let palette = extract_palette(&pixels, 32, 16).unwrap();
-        assert!((palette.background >> 16) > 0x80, "background {:#x}", palette.background);
+        assert!(
+            (palette.background >> 16) > 0x80,
+            "background {:#x}",
+            palette.background
+        );
         assert!(contrast_ratio(palette.primary_text, palette.background) >= MIN_CONTRAST);
     }
 

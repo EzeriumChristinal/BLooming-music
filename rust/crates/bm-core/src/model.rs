@@ -46,7 +46,10 @@ impl Song {
 
     /// Primary (first) artist, for labels that show a single name.
     pub fn primary_artist(&self) -> &str {
-        self.artists.first().map(String::as_str).unwrap_or("Unknown")
+        self.artists
+            .first()
+            .map(String::as_str)
+            .unwrap_or("Unknown")
     }
 }
 
