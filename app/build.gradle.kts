@@ -380,3 +380,29 @@ fun runGitCommand(command: String): String {
         ""
     }
 }
+
+
+// Build performance monitoring
+val buildStartTime = System.currentTimeMillis()
+
+// Record task durations
+var taskDurations = mutableListOf<Pair<String, Long>>()
+
+gradle.taskGraph.whenReady { taskGraph ->
+    taskGraph.allTasks.forEach { task ->
+        task.doLast {
+            val duration = System.currentTimeMillis() - buildStartTime
+            taskDurations += Pair(task.name, duration)
+        }
+    }
+}
+
+// Print build timing report after build completes
+gradle.buildFinished {
+    val totalTime = System.currentTimeMillis() - buildStartTime
+    println("=== BUILD PERFORMANCE REPORT ===")
+    println("Total build time: ${totalTime}ms (${totalTime / 1000.0}s)")
+    taskDurations.sortedByDescending { it.second }.take(10).forEachIndexed { index, (taskName, duration) ->
+        println("  [${index + 1}] ${taskName}: ${duration}ms")
+    }
+}
