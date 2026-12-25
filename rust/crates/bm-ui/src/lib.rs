@@ -52,13 +52,17 @@ pub fn home_view(_cx: &mut Cx<AppState>, s: &AppState) -> El {
         _surface_variant: Color::srgb_u8(226, 221, 244),
     };
 
-    col().w_full().h_full().fill(colors.background).child(
-        col()
-            .gap(16.0)
-            .child(top_app_bar(&colors))
-            .child(text("Songs").color(colors.on_surface))
-            .child(songs_list(s, &colors)),
-    )
+    col()
+        .w_full()
+        .h_full()
+        .fill(colors.background)
+        .child(
+            col()
+                .gap(16.0)
+                .child(top_app_bar(&colors))
+                .child(text("Songs").color(colors.on_surface))
+                .child(songs_list(s, &colors)),
+        )
 }
 
 /// Top app bar with title and settings icon.
@@ -107,8 +111,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn home_view_compiles() {
+    fn initial_state_defaults() {
         let state = AppState::default();
-        let _view = home_view(&mut Cx::default(), &state);
+        assert!(state.songs.is_empty());
+        assert_eq!(state.current_theme, Theme::Material);
+        assert!(state.now_playing.is_none());
     }
 }
