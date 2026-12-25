@@ -29,6 +29,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.content.edit
 import androidx.core.os.LocaleListCompat
 import androidx.core.view.updatePadding
 import androidx.fragment.app.DialogFragment
@@ -40,6 +41,8 @@ import androidx.preference.PreferenceFragmentCompat
 import coil3.SingletonImageLoader
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.slider.Slider
+import com.mardous.booming.App
 import com.mardous.booming.BuildConfig
 import com.mardous.booming.R
 import com.mardous.booming.core.model.lyrics.LyricsViewSettings
@@ -104,6 +107,7 @@ import com.mardous.booming.util.ON_SONG_CLICK_ACTION
 import com.mardous.booming.util.PREFERRED_IMAGE_SIZE
 import com.mardous.booming.util.Preferences
 import com.mardous.booming.util.TRASH_MUSIC_FILES
+import com.mardous.booming.util.UI_SCALE
 import com.mardous.booming.util.USE_CUSTOM_FONT
 import com.mardous.booming.util.USE_FOLDER_ART
 import com.mardous.booming.util.WHITELIST_ENABLED
@@ -345,6 +349,11 @@ open class PreferenceScreenFragment : PreferenceFragmentCompat(),
         findPreference<Preference>(ENABLE_ROTATION_LOCK)?.isVisible = !resources.isTablet
         findPreference<Preference>(IGNORE_AUDIO_FOCUS)?.isVisible = !hasApi37()
 
+        findPreference<Preference>(UI_SCALE)?.setOnPreferenceClickListener {
+            showUiScaleDialog()
+            true
+        }
+
         val updateSearchPreference = findPreference<ProgressIndicatorPreference>("search_for_update")
         if (updateSearchPreference != null) {
             updateSearchPreference.onPreferenceClickListener = Preference.OnPreferenceClickListener {
@@ -536,6 +545,27 @@ open class PreferenceScreenFragment : PreferenceFragmentCompat(),
             preference?.isEnabled = true
             preference?.summary = getString(R.string.last_update_search_x, it.dateStr(lastUpdateSearch))
         }
+    }
+
+    private fun showUiScaleDialog() {
+        val currentScale = preferences.getString(UI_SCALE, "1.0")?.toFloatOrNull() ?: 1f
+        val slider = Slider(requireContext()).apply {
+            valueFrom = 0.5f
+            valueTo = 2.0f
+            stepSize = 0.25f
+            value = currentScale.coerceIn(0.5f, 2.0f)
+        }
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.ui_scale_title)
+            .setView(slider)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val newScale = slider.value
+                preferences.edit { putString(UI_SCALE, newScale.toString()) }
+                App.restart(requireActivity())
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun restartActivity() {

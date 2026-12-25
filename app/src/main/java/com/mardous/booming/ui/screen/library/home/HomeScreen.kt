@@ -126,18 +126,9 @@ fun HomeScreen(
             BoomingMusicTopAppBar(
                 title = {
                     Text(
-                        text = buildAnnotatedString {
-                            withStyle(
-                                style = SpanStyle(color = MaterialTheme.colorScheme.onSurface)
-                            ) { append("Booming") }
-                            append(" ")
-                            withStyle(
-                                style = SpanStyle(
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            ) { append("Music") }
-                        }
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 },
                 actions = {
