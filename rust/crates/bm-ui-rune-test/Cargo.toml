@@ -5,3 +5,4 @@ edition = "2021"
 
 [dependencies]
 rune.workspace = true
+rune_core = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", package = "rune-core" }

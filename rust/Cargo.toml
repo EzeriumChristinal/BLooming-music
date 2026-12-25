@@ -15,7 +15,7 @@ walkdir = "2"
 thiserror = "2"
 anyhow = "1"
 regex = "1"
-rune = { git = "https://github.com/anomalyco/rune", rev = "dev" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 
 [profile.release]
 opt-level = 3
