@@ -6,10 +6,6 @@
 
 a fork of Booming Music
 
-<p align="center">
-  <img src="assets/logos/blooming-music-mark.svg" alt="BLooming music app mark" width="120"/>
-</p>
-
 BLooming music scans music files from the filesystem, decodes audio with symphonia, and keeps a Rust core for library indexing, tag reading, cover art, shuffle order, sorting, queue management, and palette extraction.
 
 ## What it does

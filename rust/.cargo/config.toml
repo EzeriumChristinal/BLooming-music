@@ -1,15 +1,15 @@
-# Android cross-compilation toolchain (NDK clang).
-# Point each Android target at the matching NDK clang so rusqlite (bundled C)
-# and any other C dependencies compile for the device ABIs.
-
 [target.aarch64-linux-android]
-linker = "/home/sriekermint/Documents/extson/android-sdk/ndk/android-ndk-r27/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android-clang"
+linker = "/home/sriekermint/Documents/extson/android-sdk/ndk/android-ndk-r27/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+ar = "/home/sriekermint/Documents/extson/android-sdk/ndk/android-ndk-r27/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
 
 [target.armv7-linux-androideabi]
-linker = "/home/sriekermint/Documents/extson/android-sdk/ndk/android-ndk-r27/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi-clang"
+linker = "/home/sriekermint/Documents/extson/android-sdk/ndk/android-ndk-r27/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi29-clang"
+ar = "/home/sriekermint/Documents/extson/android-sdk/ndk/android-ndk-r27/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
 
 [target.i686-linux-android]
-linker = "/home/sriekermint/Documents/extson/android-sdk/ndk/android-ndk-r27/toolchains/llvm/prebuilt/linux-x86_64/bin/i686-linux-android-clang"
+linker = "/home/sriekermint/Documents/extson/android-sdk/ndk/android-ndk-r27/toolchains/llvm/prebuilt/linux-x86_64/bin/i686-linux-android29-clang"
+ar = "/home/sriekermint/Documents/extson/android-sdk/ndk/android-ndk-r27/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
 
 [target.x86_64-linux-android]
-linker = "/home/sriekermint/Documents/extson/android-sdk/ndk/android-ndk-r27/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android-clang"
+linker = "/home/sriekermint/Documents/extson/android-sdk/ndk/android-ndk-r27/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android29-clang"
+ar = "/home/sriekermint/Documents/extson/android-sdk/ndk/android-ndk-r27/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/bm-core", "crates/bm-jni", "crates/bm-ui-rune-test"]
+members = ["crates/bm-core", "crates/bm-jni", "crates/bm-ui"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +16,8 @@ thiserror = "2"
 anyhow = "1"
 regex = "1"
 rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+rune-core = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", package = "rune-core" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", package = "rune-kit" }
 
 [profile.release]
 opt-level = 3
