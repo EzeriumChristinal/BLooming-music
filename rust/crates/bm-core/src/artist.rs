@@ -34,7 +34,7 @@ fn separator_regex() -> &'static Regex {
     RE.get_or_init(|| {
         // Order matters: longest/most specific first.
         // s+ boundaries keep "AC/DC" and "24/7" intact.
-        Regex::new(r"(?i)\s+(?:feat.?|ft.?|featuring|with|vs.?|and|&|x|/)\s+|\s*[,;]\s*").unwrap()
+        Regex::new(r"(?i)\s+(?:feat.?|ft.?|featuring|with|vs.?|and|&|x|/)\s+|\s*[,;\n\t\r]\s*").unwrap()
     })
 }
 
@@ -165,5 +165,48 @@ mod tests {
     #[test]
     fn splits_and() {
         assert_eq!(split_artists("Tom and Jerry"), vec!["Tom", "Jerry"]);
+    }
+
+    #[test]
+    fn splits_semicolon() {
+        assert_eq!(split_artists("DJ Snake; Lil Jon"), vec!["DJ Snake", "Lil Jon"]);
+        assert_eq!(split_artists("DJ Snake;Lil Jon"), vec!["DJ Snake", "Lil Jon"]);
+        assert_eq!(split_artists("A; B; C"), vec!["A", "B", "C"]);
+    }
+
+    #[test]
+    fn splits_semicolon_multi() {
+        let raw = vec!["DJ Snake; Lil Jon".to_string(), "A, B".to_string()];
+        assert_eq!(split_artists_multi(&raw), vec!["DJ Snake", "Lil Jon", "A", "B"]);
+    }
+
+    #[test]
+    fn splits_newline() {
+        assert_eq!(split_artists("DJ Snake\nLil Jon"), vec!["DJ Snake", "Lil Jon"]);
+        assert_eq!(split_artists("A\nB\nC"), vec!["A", "B", "C"]);
+    }
+
+    #[test]
+    fn splits_tab() {
+        assert_eq!(split_artists("DJ Snake\tLil Jon"), vec!["DJ Snake", "Lil Jon"]);
+        assert_eq!(split_artists("A\tB\tC"), vec!["A", "B", "C"]);
+    }
+
+    #[test]
+    fn splits_crlf() {
+        assert_eq!(split_artists("DJ Snake\r\nLil Jon"), vec!["DJ Snake", "Lil Jon"]);
+    }
+
+    #[test]
+    fn splits_mixed_newline_and_semicolon() {
+        assert_eq!(
+            split_artists("DJ Snake; Lil Jon\nKanye West\tJay-Z"),
+            vec!["DJ Snake", "Lil Jon", "Kanye West", "Jay-Z"],
+        );
+    }
+
+    #[test]
+    fn newline_does_not_split_ac_dc() {
+        assert_eq!(split_artists("AC/DC"), vec!["AC/DC"]);
     }
 }

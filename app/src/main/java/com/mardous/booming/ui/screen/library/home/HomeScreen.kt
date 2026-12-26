@@ -125,8 +125,16 @@ fun HomeScreen(
         topBar = {
             BoomingMusicTopAppBar(
                 title = {
+                    val appName = stringResource(R.string.app_name)
                     Text(
-                        text = stringResource(R.string.app_name),
+                        text = buildAnnotatedString {
+                            append(appName)
+                            val boldPart = "BLooming"
+                            val start = appName.indexOf(boldPart)
+                            if (start >= 0) {
+                                addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, start + boldPart.length)
+                            }
+                        },
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -184,7 +192,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(bottom = bottomContentPadding)
                     ) {
                         item { HomeTopActions(onActionClick = onActionClick) }
-                        items(currentState.suggestions) { suggestion ->
+                        items(currentState.suggestions, key = { it.titleRes }, contentType = { suggestion -> suggestion.type.toString() }) { suggestion ->
                             SuggestionSection(
                                 suggestion = suggestion,
                                 onSongItemClick = onSongItemClick,

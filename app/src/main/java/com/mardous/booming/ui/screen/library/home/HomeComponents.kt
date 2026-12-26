@@ -257,7 +257,7 @@ fun SuggestionSection(
             ContentType.TopArtists -> LazyRow(
                 contentPadding = PaddingValues(horizontal = 8.dp)
             ) {
-                items(suggestion.items.filterIsInstance<Artist>()) { artist ->
+                items(suggestion.items.filterIsInstance<Artist>(), key = { it.id }) { artist ->
                     ArtistItem(artist = artist, onClick = { onItemClick(artist) })
                 }
             }

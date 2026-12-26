@@ -1482,3 +1482,77 @@ pub extern "C" fn Java_com_mardous_booming_rust_RustLib_smartShuffleLast(
 ) -> jint {
     with_smart_shuffle(handle, |o| o.last_index())
 }
+
+
+// Home screen data
+
+#[no_mangle]
+pub extern "C" fn Java_com_mardous_booming_rust_RustLib_homeSuggestions(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guarded!(return_empty_json(&env), {
+        let json = with_db(|db| {
+            let songs = db.all_songs()
+                .map(|songs| songs_to_json(&songs))
+                .unwrap_or_else(|_| Value::Array(vec![]));
+            let albums = db.albums()
+                .map(|albums| {
+                    Value::Array(
+                        albums.iter().map(|a| {
+                            json!({
+                                "id": a.id,
+                                "name": a.name,
+                                "artist": a.artist,
+                                "year": a.year,
+                                "songCount": a.song_count,
+                                "hasCover": a.has_cover,
+                            })
+                        }).collect()
+                    )
+                }
+                .unwrap_or_else(|_| Value::Array(vec![]));
+            let artists = db.artists()
+                .map(|artists| {
+                    Value::Array(
+                        artists.iter().map(|a| {
+                            json!({
+                                "id": a.id,
+                                "name": a.name,
+                                "songCount": a.song_count,
+                                "albumCount": a.album_count,
+                            })
+                        }).collect()
+                    )
+                }
+                .unwrap_or_else(|_| Value::Array(vec![]));
+            let genres = db.genres()
+                .map(|genres| {
+                    Value::Array(
+                        genres.iter().map(|g| {
+                            json!({
+                                "id": g.id,
+                                "name": g.name,
+                                "songCount": g.song_count,
+                            })
+                        }).collect()
+                    )
+                }
+                .unwrap_or_else(|_| Value::Array(vec![]));
+
+            Ok(json!({
+                "songs": songs,
+                "albums": albums,
+                "artists": artists,
+                "genres": genres,
+            }))
+        })
+        .unwrap_or_else(|_| json!({
+            "songs": [],
+            "albums": [],
+            "artists": [],
+            "genres": [],
+        }));
+        return_json(&env, json)
+    })
+}

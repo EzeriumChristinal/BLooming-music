@@ -79,6 +79,7 @@ object RustLib {
     external fun extractPalette(pixels: IntArray, width: Int, height: Int): String?
     external fun replayGainDbForSong(path: String, mode: Int, preAmp: Float, preAmpWithoutTag: Float): Float
     external fun applyGainToFloatArray(samples: FloatArray, gainDb: Float): FloatArray?
+    external fun homeSuggestions(): String
     external fun songById(id: Long): String
     external fun songsByIds(ids: LongArray): String
     external fun songByPath(path: String): String
